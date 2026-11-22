@@ -11,9 +11,9 @@ from sklearn.neighbors import radius_neighbors_graph
 class SparseGraph:
     """Spatial cell graph with sparse adjacency and neighbor distances.
 
-    ``adj`` (bool) and ``dists`` share the same sparsity pattern (CSR), i.e.
-    ``dists.data`` holds the distances of all adjacent cell pairs (including distances
-    of zero).
+    Cell graphs are undirected, i.e. ``adj`` and ``dists`` are symmetric. ``adj`` (bool)
+    and ``dists`` share the same sparsity pattern (CSR), i.e. ``dists.data`` holds the
+    distances of all adjacent cell pairs (including distances of zero).
     """
 
     name: str | None

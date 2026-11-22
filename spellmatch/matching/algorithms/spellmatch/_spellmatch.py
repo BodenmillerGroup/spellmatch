@@ -1,7 +1,6 @@
 import logging
 import warnings
 from collections.abc import Callable, MutableMapping
-from dataclasses import dataclass
 from enum import Enum
 from timeit import default_timer as timer
 from typing import Any
@@ -9,7 +8,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import xarray as xr
-from scipy import sparse
 from scipy.optimize import linear_sum_assignment
 from scipy.spatial import distance
 from shapely.geometry import Polygon
@@ -19,16 +17,19 @@ from sklearn.decomposition import TruncatedSVD
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.neighbors import NearestNeighbors
 
-from ..._spellmatch import hookimpl
-from ...sparse_graph import SparseGraph
-from ...utils import make_unique_names
-from ._algorithms import (
+from ...._spellmatch import hookimpl
+from ....sparse_graph import SparseGraph
+from ....utils import make_unique_names
+from .._algorithms import (
     IterativeGraphMatchingAlgorithm,
     MaskMatchingAlgorithm,
     SpellmatchMatchingAlgorithmException,
 )
+from ._kronecker_product_graph import KroneckerProductGraph
+from ._normalized_similarity_matrix import NormalizedSimilarityMatrix
+from ._restricted_product_graph import RestrictedProductGraph
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__.rpartition(".")[0])
 
 
 @hookimpl
@@ -318,18 +319,29 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
             if intensity_cdist_all is not None:
                 intensity_cdist_all = intensity_cdist_all.ravel()[cell_pairs]
             spatial_cdist = spatial_cdist.ravel()[cell_pairs]
-        if "product_graph" not in c or not np.array_equal(
-            c["product_graph"].cell_pairs, cell_pairs
-        ):
-            logger.debug("Constructing product graph")
-            c["product_graph"] = _ProductGraph.build(
-                source_graph,
-                target_graph,
-                cell_pairs,
-                self.precision,
-                self.distance_cdiff_thres if self.distance_weight > 0 else None,
-            )
-        product_graph = c["product_graph"]
+        product_graph = c.get("product_graph")
+        if cell_pairs is not None:
+            if not isinstance(
+                product_graph, RestrictedProductGraph
+            ) or not np.array_equal(product_graph.cell_pairs, cell_pairs):
+                logger.debug("Constructing restricted product graph")
+                product_graph = RestrictedProductGraph.build(
+                    cell_pairs,
+                    source_graph,
+                    target_graph,
+                    self.precision,
+                    self.distance_cdiff_thres if self.distance_weight > 0 else None,
+                )
+        else:
+            if not isinstance(product_graph, KroneckerProductGraph):
+                logger.debug("Constructing Kronecker product graph")
+                product_graph = KroneckerProductGraph.build(
+                    source_graph,
+                    target_graph,
+                    self.precision,
+                    self.distance_cdiff_thres if self.distance_weight > 0 else None,
+                )
+        c["product_graph"] = product_graph
         if (
             intensity_cdist_shared is None
             or intensity_cdist_all is None
@@ -431,7 +443,7 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         n1: int,
         n2: int,
         cell_pairs: np.ndarray | None,
-        product_graph: "_ProductGraph",
+        product_graph: RestrictedProductGraph | KroneckerProductGraph,
         degree_cdist: np.ndarray | None,
         intensity_cdist_shared: np.ndarray | None,
         intensity_cdist_all: np.ndarray | None,
@@ -453,44 +465,20 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         else:
             intensity_cdist = None
         logger.debug("Initializing")
-        # weighted cross-distances of the cell pairs (degree, intensity); unlike the
-        # distance cross-distance (one value per pair of neighboring cell pairs), they
-        # are applied as vector operations by _NormalizedSimilarityMatrix
-        cell_pair_cdist = None
-        total_weight = 0
+        # cross-distances of the cell pairs (degree, intensity) and their weights;
+        # unlike the distance cross-distance (one value per pair of neighboring cell
+        # pairs), they are weighted and applied as vector operations by
+        # NormalizedSimilarityMatrix
+        cell_pair_cdists = []
         if self.degree_weight > 0:
             assert degree_cdist is not None
-            weighted_degree_cdist = (
-                self.precision(self.degree_weight) * degree_cdist.ravel()
-            )
-            cell_pair_cdist = (
-                weighted_degree_cdist
-                if cell_pair_cdist is None
-                else cell_pair_cdist + weighted_degree_cdist
-            )
-            del weighted_degree_cdist
-            total_weight += 2 * self.degree_weight
+            cell_pair_cdists.append((self.degree_weight, degree_cdist))
         if self.intensity_weight > 0 and intensity_cdist is not None:
-            weighted_intensity_cdist = (
-                self.precision(self.intensity_weight) * intensity_cdist.ravel()
-            )
-            cell_pair_cdist = (
-                weighted_intensity_cdist
-                if cell_pair_cdist is None
-                else cell_pair_cdist + weighted_intensity_cdist
-            )
-            del weighted_intensity_cdist
-            total_weight += 2 * self.intensity_weight
-        if self.distance_weight > 0:
-            total_weight += self.distance_weight
-        if total_weight == 0:
+            cell_pair_cdists.append((self.intensity_weight, intensity_cdist))
+        if not cell_pair_cdists and self.distance_weight == 0:
             logger.info("No cross-distances used, matching graph topology only")
-        w_tilde = _NormalizedSimilarityMatrix(
-            product_graph,
-            cell_pair_cdist,
-            self.distance_weight,
-            total_weight,
-            self.precision,
+        w_tilde = NormalizedSimilarityMatrix(
+            product_graph, cell_pair_cdists, self.distance_weight, self.precision
         )
         n_cell_pairs = len(product_graph)
         if (
@@ -841,173 +829,6 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
             return self._compute_cdist_2d(cca_intensities1, cca_intensities2)
         else:
             return self._compute_cdist(cca_intensities1, cca_intensities2, metric.value)
-
-
-@dataclass(eq=False)
-class _ProductGraph:
-    """Product graph of two spatial cell graphs, restricted to candidate cell pairs.
-
-    The adjacency A = (A1 ⊗ A2)[C, C] of the candidate cell pairs C is constructed
-    directly (without the full Kronecker product), together with the distance
-    cross-distance term on the same sparsity pattern. To save memory, both share their
-    index arrays (indices, indptr); they must not be modified in place (e.g. by
-    sort_indices or eliminate_zeros). ``cell_pairs`` holds the flat indices i * n2 + j
-    of the candidate cell pairs (None: all cell pairs).
-    """
-
-    adj: sparse.csr_array
-    cell_pairs: np.ndarray | None
-    distance_cdist: sparse.csr_array | None
-
-    def __len__(self) -> int:
-        return self.adj.shape[0]
-
-    @property
-    def degrees(self) -> np.ndarray:
-        """Number of adjacent (candidate) cell pairs of each (candidate) cell pair."""
-        return np.diff(self.adj.indptr)
-
-    @staticmethod
-    def build(
-        graph1: SparseGraph,
-        graph2: SparseGraph,
-        cell_pairs: np.ndarray | None,
-        precision: type,
-        distance_cdiff_thres: float | None,
-        chunk_size: int = 2**16,
-    ) -> "_ProductGraph":
-        """Build the product graph for the given cell pairs (all cell pairs if None).
-
-        Cell pairs (i, j) and (k, l) are adjacent if i and k are adjacent in graph1 and
-        j and l are adjacent in graph2. For each cell pair, all such neighbor pairs
-        (k, l) are enumerated, and only those that are cell pairs themselves are kept.
-        This is done in chunks of at most chunk_size neighbor pairs (but at least one
-        cell pair per chunk) to bound temporary memory (2**16 was fastest in
-        benchmarks, as the temporary arrays fit in the CPU cache).
-        """
-        n1, n2 = len(graph1), len(graph2)
-        adj1, adj2 = graph1.adj, graph2.adj
-        deg1, deg2 = graph1.degrees, graph2.degrees
-        if cell_pairs is not None:
-            n_cell_pairs = len(cell_pairs)
-            ind1, ind2 = np.divmod(cell_pairs, n2)
-        else:
-            n_cell_pairs = n1 * n2
-            ind1 = np.repeat(np.arange(n1), n2)
-            ind2 = np.tile(np.arange(n2), n1)
-        if distance_cdiff_thres is not None:
-            assert graph1.dists is not None and graph2.dists is not None
-            dists1 = graph1.dists.data.astype(precision)
-            dists2 = graph2.dists.data.astype(precision)
-        # number of neighbor pairs of each cell pair
-        counts = deg1[ind1].astype(np.int64) * deg2[ind2]
-        max_count = max(int(counts.max()), 1)
-        max_index = max(n_cell_pairs, int(counts.sum()))
-        index_dtype = np.int32 if max_index < np.iinfo(np.int32).max else np.int64
-        chunk_len = max(chunk_size // max_count, 1)
-        indices_chunks = []
-        distance_cdist_chunks = []
-        degrees = np.zeros(n_cell_pairs, dtype=np.int64)
-        for chunk_start in range(0, n_cell_pairs, chunk_len):
-            chunk_stop = min(chunk_start + chunk_len, n_cell_pairs)
-            chunk_counts = counts[chunk_start:chunk_stop]
-            # enumerate the neighbor pairs (k, l) of each cell pair (i, j), i.e. row:
-            # the index of a neighbor pair within its row is decoded row-major into the
-            # positions of the edges (i, k) and (j, l) in the CSR arrays of graph1 and
-            # graph2, e.g. for neighbors k0, k1 of i and l0, l1, l2 of j into
-            # (k0, l0), (k0, l1), (k0, l2), (k1, l0), (k1, l1), (k1, l2)
-            rows = np.repeat(np.arange(chunk_start, chunk_stop), chunk_counts)
-            neighbor_pair_ind = np.arange(len(rows)) - np.repeat(
-                np.cumsum(chunk_counts) - chunk_counts, chunk_counts
-            )
-            row_deg2 = deg2[ind2[rows]]
-            edges1 = adj1.indptr[ind1[rows]] + neighbor_pair_ind // row_deg2
-            edges2 = adj2.indptr[ind2[rows]] + neighbor_pair_ind % row_deg2
-            # neighbor pairs (k, l) as flat indices, and their product graph columns
-            neighbor_cell_pairs = (
-                adj1.indices[edges1].astype(np.int64) * n2 + adj2.indices[edges2]
-            )
-            if cell_pairs is None:
-                cols = neighbor_cell_pairs
-            else:
-                # keep neighbor pairs that are cell pairs themselves
-                cols = np.searchsorted(cell_pairs, neighbor_cell_pairs)
-                np.minimum(cols, n_cell_pairs - 1, out=cols)
-                keep = cell_pairs[cols] == neighbor_cell_pairs
-                rows, cols, edges1, edges2 = (
-                    rows[keep],
-                    cols[keep],
-                    edges1[keep],
-                    edges2[keep],
-                )
-            degrees[chunk_start:chunk_stop] = np.bincount(
-                rows - chunk_start, minlength=chunk_stop - chunk_start
-            )
-            indices_chunks.append(cols.astype(index_dtype))
-            if distance_cdiff_thres is not None:
-                chunk_distance_cdist = np.abs(dists1[edges1] - dists2[edges2])
-                chunk_distance_cdist /= precision(distance_cdiff_thres)
-                np.square(chunk_distance_cdist, out=chunk_distance_cdist)
-                np.clip(chunk_distance_cdist, 0, 1, out=chunk_distance_cdist)
-                distance_cdist_chunks.append(chunk_distance_cdist)
-        indices = np.concatenate(indices_chunks)
-        del indices_chunks
-        distance_cdist_data = None
-        if distance_cdiff_thres is not None:
-            distance_cdist_data = np.concatenate(distance_cdist_chunks)
-            del distance_cdist_chunks
-        indptr = np.concatenate(([0], np.cumsum(degrees))).astype(index_dtype)
-        adj = sparse.csr_array(
-            (np.ones(len(indices), dtype=precision), indices, indptr),
-            shape=(n_cell_pairs, n_cell_pairs),
-        )
-        distance_cdist = None
-        if distance_cdist_data is not None:
-            distance_cdist = sparse.csr_array(
-                (distance_cdist_data, indices, indptr),
-                shape=(n_cell_pairs, n_cell_pairs),
-            )
-        logger.debug(f"Product graph: {n_cell_pairs} cell pairs, {len(indices)} edges")
-        return _ProductGraph(adj, cell_pairs, distance_cdist)
-
-
-class _NormalizedSimilarityMatrix:
-    """Matrix-free W~ = D^(-1/2) (A - W) D^(-1/2).
-
-    W = A * (c_v + c_w + w_d * M_vw) / T, where c are the weighted cross-distances of
-    the cell pairs (degree, intensity), M the distance cross-distances between
-    neighboring cell pairs with weight w_d, and T the total weight. Since the cell pair
-    terms are separable, W~ s = D^(-1/2) (A - W) u with u = D^(-1/2) s and
-    (A - W) u = (1 - c / T) * (A u) - A (c * u) / T - w_d / T * (M u).
-    """
-
-    def __init__(
-        self,
-        product_graph: _ProductGraph,
-        cell_pair_cdist: np.ndarray | None,
-        distance_weight: float,
-        total_weight: float,
-        precision: type,
-    ) -> None:
-        self.product_graph = product_graph
-        deg = product_graph.degrees.astype(precision)
-        self.deg_inv_sqrt = np.power(deg, -0.5, out=np.zeros_like(deg), where=deg != 0)
-        self.rel_cell_pair_cdist = None
-        if cell_pair_cdist is not None:
-            self.rel_cell_pair_cdist = cell_pair_cdist / precision(total_weight)
-        self.rel_distance_weight = None
-        if product_graph.distance_cdist is not None:
-            self.rel_distance_weight = precision(distance_weight / total_weight)
-
-    def __matmul__(self, s: np.ndarray) -> np.ndarray:
-        u = self.deg_inv_sqrt * s
-        result = self.product_graph.adj @ u
-        if self.rel_cell_pair_cdist is not None:
-            result *= 1 - self.rel_cell_pair_cdist
-            result -= self.product_graph.adj @ (self.rel_cell_pair_cdist * u)
-        if self.rel_distance_weight is not None:
-            result -= self.rel_distance_weight * (self.product_graph.distance_cdist @ u)
-        return result * self.deg_inv_sqrt
 
 
 class SpellmatchException(SpellmatchMatchingAlgorithmException):
