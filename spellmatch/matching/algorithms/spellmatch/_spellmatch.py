@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 from scipy.optimize import linear_sum_assignment
-from scipy.spatial import distance
+from scipy.spatial import KDTree, distance
 from shapely.geometry import Polygon
 from skimage.transform import ProjectiveTransform
 from sklearn.cross_decomposition import CCA
@@ -277,6 +277,7 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                 )
                 assert intensity_cdist_all.dtype == self.precision
         spatial_cdist = None
+        cell_pairs = None
         if (
             self.alpha != 1.0 and self.spatial_cdist_prior_thres is not None
         ) or self.max_spatial_cdist is not None:
@@ -288,27 +289,24 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                     "Computing spatial cross-distance requires running Spellmatch "
                     "in point set registration or mask matching mode"
                 )
+            source_points = self._current_source_points.to_numpy(self.precision)
+            target_points = self._current_target_points.to_numpy(self.precision)
             if prior_transform is None:
                 logger.info(
                     "No spatial transform available, not using the spatial prior "
                     "and the maximum spatial cross-distance in this iteration"
                 )
+            elif self.max_spatial_cdist is not None:
+                logger.debug("Finding candidate cell pairs")
+                cell_pairs, spatial_cdist = self._find_candidate_cell_pairs(
+                    source_points, target_points
+                )
             else:
                 logger.debug("Computing spatial cross-distance")
                 spatial_cdist = np.asarray(
-                    distance.cdist(
-                        self._current_source_points.to_numpy(self.precision),
-                        self._current_target_points.to_numpy(self.precision),
-                    ),
-                    dtype=self.precision,
+                    distance.cdist(source_points, target_points), dtype=self.precision
                 )
-        cell_pairs = None
-        if self.max_spatial_cdist is not None and spatial_cdist is not None:
-            cell_pairs = np.flatnonzero(spatial_cdist <= self.max_spatial_cdist)
-            if len(cell_pairs) == 0:
-                raise SpellmatchException(
-                    "No candidate cell pairs within the maximum spatial cross-distance"
-                )
+        if cell_pairs is not None:
             logger.info(
                 f"Restricting to {len(cell_pairs)} of {n1 * n2} candidate cell pairs"
             )
@@ -318,7 +316,6 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                 intensity_cdist_shared = intensity_cdist_shared.ravel()[cell_pairs]
             if intensity_cdist_all is not None:
                 intensity_cdist_all = intensity_cdist_all.ravel()[cell_pairs]
-            spatial_cdist = spatial_cdist.ravel()[cell_pairs]
         product_graph = c.get("product_graph")
         if cell_pairs is not None:
             if not isinstance(
@@ -541,6 +538,33 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
             scores_data = np.zeros(n1 * n2, dtype=self.precision)
             scores_data[cell_pairs] = s
         return info, scores_data.reshape((n1, n2))
+
+    def _find_candidate_cell_pairs(
+        self, source_points: np.ndarray, target_points: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Find the candidate cell pairs within the maximum spatial cross-distance.
+
+        Returns the sorted flat indices i * n2 + j of the candidate cell pairs and their
+        spatial cross-distances. The candidates are found using k-d trees instead of
+        computing the spatial cross-distances of all cell pairs. As the spatial
+        cross-distances are compared in the algorithm precision, the trees are queried
+        with a slightly larger radius.
+        """
+        assert self.max_spatial_cdist is not None
+        radius = self.max_spatial_cdist * (1 + 4 * np.finfo(self.precision).eps)
+        pairs = KDTree(source_points).sparse_distance_matrix(
+            KDTree(target_points), radius, output_type="ndarray"
+        )
+        spatial_cdist = pairs["v"].astype(self.precision)
+        keep = spatial_cdist <= self.max_spatial_cdist
+        cell_pairs = pairs["i"][keep].astype(np.int64) * len(target_points)
+        cell_pairs += pairs["j"][keep]
+        if len(cell_pairs) == 0:
+            raise SpellmatchException(
+                "No candidate cell pairs within the maximum spatial cross-distance"
+            )
+        order = np.argsort(cell_pairs)
+        return cell_pairs[order], spatial_cdist[keep][order]
 
     def _compute_degree_cdist(self, deg1: np.ndarray, deg2: np.ndarray) -> np.ndarray:
         degree_cdist = np.subtract.outer(deg1, deg2).astype(self.precision, copy=False)
