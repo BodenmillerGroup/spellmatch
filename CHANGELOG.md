@@ -69,9 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   applied matrix-free, and the product graph is reused across lambda values (and across
   iterations, unless the graphs or the candidate cell pairs change); spatial graphs are
   constructed using scikit-learn's `radius_neighbors_graph`, and the candidate cell
-  pairs within `max_spatial_cdist` are found using k-d trees. Results are unchanged up
-  to floating point rounding, which may change near-ties (e.g. cell distances equal to
-  `adj_radius`, or nearly equal scores)
+  pairs within `max_spatial_cdist` are found using k-d trees, for which only the degree
+  and intensity cross-distances are computed. Results are unchanged up to floating point
+  rounding, which may change near-ties (e.g. cell distances equal to `adj_radius`, or
+  nearly equal scores)
 - Spellmatch performance: without `max_spatial_cdist`, the product graph is applied
   matrix-free via Kronecker products of the cell graphs (based on #2), so that memory
   grows with the number of cell pairs instead of the number of pairs of neighboring cell

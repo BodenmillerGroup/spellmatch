@@ -25,6 +25,7 @@ from .._algorithms import (
     MaskMatchingAlgorithm,
     SpellmatchMatchingAlgorithmException,
 )
+from ._cell_pair_cross_distances import CellPairCrossDistances
 from ._kronecker_product_graph import KroneckerProductGraph
 from ._normalized_similarity_matrix import NormalizedSimilarityMatrix
 from ._restricted_product_graph import RestrictedProductGraph
@@ -219,20 +220,10 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
             c.get("cdist_source_graph") is not source_graph
             or c.get("cdist_target_graph") is not target_graph
         ):
-            for key in ["degree_cdist", "intensity_cdist_shared", "product_graph"]:
-                c.pop(key, None)
+            c.pop("product_graph", None)
+            c.pop("intensity_cdist_shared", None)
             c["cdist_source_graph"] = source_graph
             c["cdist_target_graph"] = target_graph
-        if "degree_cdist" not in c:
-            c["degree_cdist"] = None
-            if self.degree_weight > 0.0:
-                logger.debug("Computing degree cross-distance")
-                c["degree_cdist"] = self._compute_degree_cdist(
-                    source_graph.degrees.astype(self.precision),
-                    target_graph.degrees.astype(self.precision),
-                )
-                assert c["degree_cdist"].dtype == self.precision
-        degree_cdist = c["degree_cdist"]
         if "intensity_cdist_shared" not in c:
             c["intensity_cdist_shared"] = None
             if self.intensity_weight > 0.0 and self.intensity_interp_lmd != 0.0:
@@ -244,38 +235,8 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                 c["intensity_cdist_shared"] = self._compute_intensity_cdist_shared(
                     source_intensities, target_intensities
                 )
-                assert c["intensity_cdist_shared"].dtype == self.precision
-        intensity_cdist_shared = c["intensity_cdist_shared"]
         n1 = len(source_graph)
         n2 = len(target_graph)
-        intensity_cdist_all = None
-        if self.intensity_weight > 0.0 and self.intensity_interp_lmd != 1.0:
-            if source_intensities is None or target_intensities is None:
-                raise SpellmatchException(
-                    "Intensities are required for computing their cross-distance"
-                )
-            if (
-                self._current_source_points is None
-                or self._current_target_points is None
-            ):
-                raise SpellmatchException(
-                    "Computing intensity cross-distances on all markers requires "
-                    "running Spellmatch in point set registration mode"
-                )
-            if prior_transform is None:
-                logger.info(
-                    "No spatial transform available, not using the intensity "
-                    "cross-distance from all markers in this iteration"
-                )
-            else:
-                logger.debug("Computing intensity cross-distance (all markers)")
-                intensity_cdist_all = self._compute_intensity_cdist_all(
-                    self._current_source_points,
-                    self._current_target_points,
-                    source_intensities,
-                    target_intensities,
-                )
-                assert intensity_cdist_all.dtype == self.precision
         spatial_cdist = None
         cell_pairs = None
         if (
@@ -310,12 +271,45 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
             logger.info(
                 f"Restricting to {len(cell_pairs)} of {n1 * n2} candidate cell pairs"
             )
-            if degree_cdist is not None:
-                degree_cdist = degree_cdist.ravel()[cell_pairs]
-            if intensity_cdist_shared is not None:
-                intensity_cdist_shared = intensity_cdist_shared.ravel()[cell_pairs]
-            if intensity_cdist_all is not None:
-                intensity_cdist_all = intensity_cdist_all.ravel()[cell_pairs]
+        # cross-distances of the (candidate) cell pairs
+        degree_cdist = None
+        if self.degree_weight > 0.0:
+            logger.debug("Computing degree cross-distance")
+            degree_cdist = self._compute_degree_cdist(
+                source_graph.degrees.astype(self.precision),
+                target_graph.degrees.astype(self.precision),
+                cell_pairs,
+            )
+        intensity_cdist_shared = None
+        if c["intensity_cdist_shared"] is not None:
+            intensity_cdist_shared = c["intensity_cdist_shared"].compute(cell_pairs)
+        intensity_cdist_all = None
+        if self.intensity_weight > 0.0 and self.intensity_interp_lmd != 1.0:
+            if source_intensities is None or target_intensities is None:
+                raise SpellmatchException(
+                    "Intensities are required for computing their cross-distance"
+                )
+            if (
+                self._current_source_points is None
+                or self._current_target_points is None
+            ):
+                raise SpellmatchException(
+                    "Computing intensity cross-distances on all markers requires "
+                    "running Spellmatch in point set registration mode"
+                )
+            if prior_transform is None:
+                logger.info(
+                    "No spatial transform available, not using the intensity "
+                    "cross-distance from all markers in this iteration"
+                )
+            else:
+                logger.debug("Computing intensity cross-distance (all markers)")
+                intensity_cdist_all = self._compute_intensity_cdist_all(
+                    self._current_source_points,
+                    self._current_target_points,
+                    source_intensities,
+                    target_intensities,
+                ).compute(cell_pairs)
         product_graph = c.get("product_graph")
         if cell_pairs is not None:
             if not isinstance(
@@ -566,8 +560,16 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         order = np.argsort(cell_pairs)
         return cell_pairs[order], spatial_cdist[keep][order]
 
-    def _compute_degree_cdist(self, deg1: np.ndarray, deg2: np.ndarray) -> np.ndarray:
-        degree_cdist = np.subtract.outer(deg1, deg2).astype(self.precision, copy=False)
+    def _compute_degree_cdist(
+        self, deg1: np.ndarray, deg2: np.ndarray, cell_pairs: np.ndarray | None
+    ) -> np.ndarray:
+        """Degree cross-distances of all cell pairs (flat) or the given cell pairs."""
+        if cell_pairs is None:
+            degree_cdist = np.subtract.outer(deg1, deg2).ravel()
+        else:
+            cells1, cells2 = np.divmod(cell_pairs, len(deg2))
+            degree_cdist = deg1[cells1] - deg2[cells2]
+        degree_cdist = degree_cdist.astype(self.precision, copy=False)
         degree_cdist /= self.precision(self.degree_cdiff_thres)
         np.square(degree_cdist, out=degree_cdist)
         np.clip(degree_cdist, 0, 1, out=degree_cdist)
@@ -578,7 +580,7 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         self,
         intensities1: pd.DataFrame,
         intensities2: pd.DataFrame,
-    ) -> np.ndarray:
+    ) -> CellPairCrossDistances:
         columns = [c for c in intensities1.columns if c in intensities2.columns]
         intensities1 = intensities1[columns].astype(self.precision)
         intensities2 = intensities2[columns].astype(self.precision)
@@ -614,18 +616,15 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                 "Only one shared marker, using thresholded differences instead of "
                 f"{metric.value} distances for the intensity cross-distance",
             )
-            return self._compute_cdist_1d(
-                intensities1.to_numpy(), intensities2.to_numpy()
+        elif n_shared_features == 2 and metric != self.SharedIntensityMetric.COSINE:
+            self._warn_once(
+                "two_shared_markers",
+                "Only two shared markers, using cosine distances instead of "
+                f"{metric.value} distances for the intensity cross-distance",
             )
-        elif n_shared_features == 2:
-            if metric != self.SharedIntensityMetric.COSINE:
-                self._warn_once(
-                    "two_shared_markers",
-                    "Only two shared markers, using cosine distances instead of "
-                    f"{metric.value} distances for the intensity cross-distance",
-                )
-            return self._compute_cdist_2d(
-                intensities1.to_numpy(), intensities2.to_numpy()
+        if n_shared_features <= 2:
+            return self._compute_embedding_cdist(
+                intensities1.to_numpy(), intensities2.to_numpy(), metric.value
             )
         intensities_shared = pd.concat((intensities1, intensities2), ignore_index=True)
         n_components = self.intensity_shared_pca_n_components
@@ -658,67 +657,53 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                 "Only one SVD component, using thresholded differences instead of "
                 f"{metric.value} distances for the intensity cross-distance",
             )
-            return self._compute_cdist_1d(svd_intensities1, svd_intensities2)
-        elif n_components == 2:
-            if metric != self.SharedIntensityMetric.COSINE:
-                self._warn_once(
-                    "two_svd_components",
-                    "Only two SVD components, using cosine distances instead of "
-                    f"{metric.value} distances for the intensity cross-distance",
-                )
-            return self._compute_cdist_2d(svd_intensities1, svd_intensities2)
-        else:
-            if metric == self.SharedIntensityMetric.RECONSTRUCTED_CORRELATION:
-                return self._compute_cdist(
-                    svd.inverse_transform(svd_intensities1),
-                    svd.inverse_transform(svd_intensities2),
-                    "correlation",
-                )
-            return self._compute_cdist(svd_intensities1, svd_intensities2, metric.value)
-
-    def _compute_cdist_1d(self, x1: np.ndarray, x2: np.ndarray) -> np.ndarray:
-        """Cross-distance between one-dimensional cell embeddings, in [0, 1].
-
-        The Pearson correlation is undefined and the cosine distance is binary (sign
-        only) for one dimension; instead, the squared difference relative to
-        intensity_1d_cdiff_thres_sd (pooled) standard deviations, clamped to [0, 1], is
-        computed.
-        """
-        # threshold relative to the pooled standard deviation (much less sensitive to
-        # outliers than, e.g., the maximum difference)
-        thres = self.intensity_1d_cdiff_thres_sd * np.std(
-            np.concatenate((x1[:, 0], x2[:, 0]))
+        elif n_components == 2 and metric != self.SharedIntensityMetric.COSINE:
+            self._warn_once(
+                "two_svd_components",
+                "Only two SVD components, using cosine distances instead of "
+                f"{metric.value} distances for the intensity cross-distance",
+            )
+        elif (
+            n_components > 2
+            and metric == self.SharedIntensityMetric.RECONSTRUCTED_CORRELATION
+        ):
+            return self._compute_embedding_cdist(
+                svd.inverse_transform(svd_intensities1),
+                svd.inverse_transform(svd_intensities2),
+                "correlation",
+            )
+        return self._compute_embedding_cdist(
+            svd_intensities1, svd_intensities2, metric.value
         )
-        cdist = np.subtract.outer(x1[:, 0], x2[:, 0]).astype(self.precision)
-        if thres > 0:
-            cdist /= self.precision(thres)
-            np.square(cdist, out=cdist)
-            np.clip(cdist, 0, 1, out=cdist)
-        else:
-            cdist[:] = 0  # constant values: no information
-        return cdist
 
-    def _compute_cdist_2d(self, x1: np.ndarray, x2: np.ndarray) -> np.ndarray:
-        """Cross-distance between two-dimensional cell embeddings, in [0, 1].
+    def _compute_embedding_cdist(
+        self, x1: np.ndarray, x2: np.ndarray, metric: str
+    ) -> CellPairCrossDistances:
+        """Cross-distances between cell embeddings, in [0, 1].
 
-        The Pearson correlation of two values is always +/-1; instead, the cosine
-        distance (scaled to [0, 1]) is computed.
+        For one dimension, the Pearson correlation is undefined and the cosine distance
+        is binary (sign only); instead, the squared difference relative to
+        intensity_1d_cdiff_thres_sd (pooled) standard deviations, clamped to [0, 1], is
+        computed. For two dimensions, the Pearson correlation is always +/-1; instead,
+        the cosine distance (scaled to [0, 1]) is computed. Otherwise, the specified
+        (cosine or correlation) distance, which lies in [0, 2], is scaled to [0, 1].
         """
-        with np.errstate(invalid="ignore", divide="ignore"):
-            cdist = 0.5 * distance.cdist(x1, x2, metric="cosine")
-        # zero vectors (e.g. standardized intensities at the mean) have no direction;
-        # assign the uninformative distance of orthogonal vectors
-        cdist[np.isnan(cdist)] = 0.5
-        return np.asarray(cdist, dtype=self.precision)
-
-    def _compute_cdist(self, x1: np.ndarray, x2: np.ndarray, metric: str) -> np.ndarray:
-        """Cross-distance between cell embeddings, in [0, 1].
-
-        The specified (cosine or correlation) distance, which lies in [0, 2], is scaled
-        to [0, 1].
-        """
-        cdist = 0.5 * distance.cdist(x1, x2, metric=metric)
-        return np.asarray(cdist, dtype=self.precision)
+        if x1.shape[1] == 1:
+            # threshold relative to the pooled standard deviation (much less sensitive
+            # to outliers than, e.g., the maximum difference)
+            thres = self.intensity_1d_cdiff_thres_sd * np.std(
+                np.concatenate((x1[:, 0], x2[:, 0]))
+            )
+            return CellPairCrossDistances(
+                x1, x2, "thresholded_difference", self.precision, thres=thres
+            )
+        if x1.shape[1] == 2:
+            # zero vectors (e.g. standardized intensities at the mean) have no
+            # direction; assign the uninformative distance of orthogonal vectors
+            return CellPairCrossDistances(
+                x1, x2, "cosine", self.precision, nan_value=0.5
+            )
+        return CellPairCrossDistances(x1, x2, metric, self.precision)
 
     def _fit_cca(
         self, n_components: int, x: pd.DataFrame, y: pd.DataFrame
@@ -746,7 +731,7 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         points2: pd.DataFrame,
         intensities1: pd.DataFrame,
         intensities2: pd.DataFrame,
-    ) -> np.ndarray:
+    ) -> CellPairCrossDistances:
         intensities1 = intensities1.astype(self.precision)
         intensities2 = intensities2.astype(self.precision)
         if len(points2.index) < 2:
@@ -842,17 +827,15 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                 "Only one CCA component, using thresholded differences instead of "
                 f"{metric.value} distances for the intensity cross-distance",
             )
-            return self._compute_cdist_1d(cca_intensities1, cca_intensities2)
-        elif n_components == 2:
-            if metric != self.AllIntensityMetric.COSINE:
-                self._warn_once(
-                    "two_cca_components",
-                    "Only two CCA components, using cosine distances instead of "
-                    f"{metric.value} distances for the intensity cross-distance",
-                )
-            return self._compute_cdist_2d(cca_intensities1, cca_intensities2)
-        else:
-            return self._compute_cdist(cca_intensities1, cca_intensities2, metric.value)
+        elif n_components == 2 and metric != self.AllIntensityMetric.COSINE:
+            self._warn_once(
+                "two_cca_components",
+                "Only two CCA components, using cosine distances instead of "
+                f"{metric.value} distances for the intensity cross-distance",
+            )
+        return self._compute_embedding_cdist(
+            cca_intensities1, cca_intensities2, metric.value
+        )
 
 
 class SpellmatchException(SpellmatchMatchingAlgorithmException):
