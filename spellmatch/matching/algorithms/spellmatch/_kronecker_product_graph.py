@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__.rpartition(".")[0])
 class _KroneckerProduct:
     """Kronecker product A1 ⊗ A2 of two sparse matrices, applied matrix-free.
 
-    For a vector v of length n1 * n2 with v[i * n2 + j] = V[i, j] (row-major),
+    For a vector v of length n1 * n2 with v[a * n2 + x] = V[a, x] (row-major),
     (A1 ⊗ A2) v = vec(A1 V A2^T).
     """
 
@@ -28,13 +28,15 @@ class _KroneckerProduct:
 class _KroneckerDistanceCrossDistance:
     """Distance cross-distance term of the product graph of all cell pairs.
 
-    For neighboring cell pairs (i, j) and (k, l), the distance cross-distance is
-    min(Y, 1) with Y = ((d1(i, k) - d2(j, l)) / θ)^2, i.e. M = A ⊙ min(Y, 1) for the
-    product graph adjacency A = A1 ⊗ A2. It is applied matrix-free as
-    M u = (A ⊙ Y) u - C u with the correction C = A ⊙ max(Y - 1, 0):
+    The distance cross-distance term M = A ⊙ D_distance (Eq. 15) of the product graph
+    adjacency A = A1 ⊗ A2: for neighboring cell pairs (a, x) and (b, y),
+    M(v, w) = min(Y, 1) with Y = ((E1(a, b) - E2(x, y)) / θ)^2, the spatial cell-cell
+    distances E1, E2 of the neighbors (Eqs. 13-14) and θ = distance_cdiff_thres. It is
+    applied matrix-free as M u = (A ⊙ Y) u - C u with the correction
+    C = A ⊙ max(Y - 1, 0):
 
-    - (A ⊙ Y) = ((D1^2 ⊗ A2) - 2 (D1 ⊗ D2) + (A1 ⊗ D2^2)) / θ^2, where D1 and D2 hold
-      the neighbor distances
+    - A ⊙ Y = ((E1^2 ⊗ A2) - 2 (E1 ⊗ E2) + (A1 ⊗ E2^2)) / θ^2 (expansion of Eq. 15a,
+      with element-wise squares E1^2, E2^2 on the edges of the cell graphs)
     - C is nonzero only for neighboring cell pairs whose neighbor distances differ by
       more than θ and is stored as a sparse matrix (see build)
 
@@ -80,13 +82,13 @@ class _KroneckerDistanceCrossDistance:
     ) -> "_KroneckerDistanceCrossDistance":
         """Build the distance cross-distance term, including the sparse correction C.
 
-        C is symmetric, so only its entries for the edges (i, k) of graph1 with i <= k
-        are stored, and C is applied as C u + C^T u (entries with i == k are in both C
-        and C^T, so they are halved). For each such edge (i, k), C is nonzero for the
-        edges (j, l) of graph2 with distances d2(j, l) < d1(i, k) - θ or
-        d2(j, l) > d1(i, k) + θ, i.e. for a prefix and a suffix of the edges of graph2
-        sorted by distance. These are enumerated in chunks of source cells i (see
-        RestrictedProductGraph.build), whose rows i * n2 + j are contiguous: each chunk
+        C is symmetric, so only its entries for the edges (a, b) of graph1 with a <= b
+        are stored, and C is applied as C u + C^T u (entries with a == b are in both C
+        and C^T, so they are halved). For each such edge (a, b), C is nonzero for the
+        edges (x, y) of graph2 with distances E2(x, y) < E1(a, b) - θ or
+        E2(x, y) > E1(a, b) + θ, i.e. for a prefix and a suffix of the edges of graph2
+        sorted by distance. These are enumerated in chunks of source cells a (see
+        RestrictedProductGraph.build), whose rows a * n2 + x are contiguous: each chunk
         is converted to CSR (a counting sort by row) and copied into the arrays of C,
         which are allocated at their final size. This assumes undirected graphs
         (symmetric adjacency and distances).
@@ -95,23 +97,23 @@ class _KroneckerDistanceCrossDistance:
         n1, n2 = len(graph1), len(graph2)
         n_cell_pairs = n1 * n2
         thres = np.float64(distance_cdiff_thres)
-        # edges (i, k) of graph1 with i <= k
+        # edges (a, b) of graph1 with a <= b
         edge_rows1 = np.repeat(np.arange(n1), graph1.degrees)
         upper = edge_rows1 <= graph1.adj.indices
         edge_rows1 = edge_rows1[upper]
         edge_cols1 = graph1.adj.indices[upper]
         edge_dists1 = graph1.dists.data[upper].astype(np.float64)
-        # edges (j, l) of graph2, sorted by distance
+        # edges (x, y) of graph2, sorted by distance
         dist_order = np.argsort(graph2.dists.data, kind="stable")
         edge_rows2 = np.repeat(np.arange(n2), graph2.degrees)[dist_order]
         edge_cols2 = graph2.adj.indices[dist_order]
         edge_dists2 = graph2.dists.data[dist_order].astype(np.float64)
-        # the edges (j, l) of each edge (i, k) with a nonzero correction are the sorted
+        # the edges (x, y) of each edge (a, b) with a nonzero correction are the sorted
         # edges [0, lo) and [hi, n_edges2) of graph2
         n_edges2 = len(edge_dists2)
         lo = np.searchsorted(edge_dists2, edge_dists1 - thres, side="left")
         hi = np.searchsorted(edge_dists2, edge_dists1 + thres, side="right")
-        # number of correction entries of each edge (i, k)
+        # number of correction entries of each edge (a, b)
         counts = lo + (n_edges2 - hi)
         n_entries = int(counts.sum())
         correction = None
@@ -131,7 +133,7 @@ class _KroneckerDistanceCrossDistance:
                     cell_edge_starts[chunk_start], cell_edge_starts[chunk_stop]
                 )
                 chunk_counts = counts[chunk_edges1]
-                # enumerate the edges (j, l) of each edge (i, k), as positions in the
+                # enumerate the edges (x, y) of each edge (a, b), as positions in the
                 # sorted edges of graph2 ([0, lo) followed by [hi, n_edges2))
                 edges1 = np.repeat(chunk_edges1, chunk_counts)
                 entry_pos = np.arange(len(edges1)) - np.repeat(
@@ -140,17 +142,17 @@ class _KroneckerDistanceCrossDistance:
                 edges2 = entry_pos + (hi[edges1] - lo[edges1]) * (
                     entry_pos >= lo[edges1]
                 )
-                # rows i * n2 + j (relative to the chunk) and columns k * n2 + l
-                # (int64: k * n2 may exceed int32)
+                # rows a * n2 + x (relative to the chunk) and columns b * n2 + y
+                # (int64: b * n2 may exceed int32)
                 rows = (edge_rows1[edges1] - chunk_start).astype(np.int64) * n2
                 rows += edge_rows2[edges2]
                 cols = edge_cols1[edges1].astype(np.int64) * n2 + edge_cols2[edges2]
                 chunk_data = (edge_dists1[edges1] - edge_dists2[edges2]) / thres
                 np.square(chunk_data, out=chunk_data)
                 chunk_data -= 1
-                # rounding errors at the boundary |d1(i, k) - d2(j, l)| = θ
+                # rounding errors at the boundary |E1(a, b) - E2(x, y)| = θ
                 np.maximum(chunk_data, 0, out=chunk_data)
-                # edges with i == k are in both C and C^T
+                # edges with a == b are in both C and C^T
                 chunk_data[edge_rows1[edges1] == edge_cols1[edges1]] /= 2
                 chunk_correction = sparse.coo_array(
                     (chunk_data, (rows, cols)),
@@ -180,9 +182,9 @@ class KroneckerProductGraph:
 
     For all cell pairs, the adjacency of the product graph is the Kronecker product
     A = A1 ⊗ A2, which is applied without constructing it (see _KroneckerProduct), with
-    degrees deg1 ⊗ deg2. This needs memory O(n1 n2) instead of O(nnz(A1) nnz(A2)),
-    except for the correction of the distance cross-distance term (see
-    _KroneckerDistanceCrossDistance).
+    degrees deg1 ⊗ deg2 (diagonal of the degree matrix D in Eq. 1). This needs memory
+    O(n1 n2) instead of O(nnz(A1) nnz(A2)), except for the correction of the distance
+    cross-distance term (see _KroneckerDistanceCrossDistance).
     """
 
     adj: _KroneckerProduct

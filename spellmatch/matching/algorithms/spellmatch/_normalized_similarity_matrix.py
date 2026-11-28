@@ -5,15 +5,21 @@ from ._restricted_product_graph import RestrictedProductGraph
 
 
 class NormalizedSimilarityMatrix:
-    """Matrix-free W~ = D^(-1/2) (A - W) D^(-1/2).
+    """Matrix-free W~ = D^(-1/2) W D^(-1/2), the symmetric normalized matrix of W.
 
-    W = A * (c_v + c_v' + w_d * M_vv') / T, where c is the weighted sum of the
-    cross-distances of the cell pairs (e.g. degree, intensity), M the distance
-    cross-distances between neighboring cell pairs (distance_cdist, on the edges of A)
-    with weight w_d, and T = 2 * (sum of the cell pair weights) + w_d the total weight,
-    so that the entries of A - W lie in [0, 1]. Since the cell pair terms are separable,
-    W~ s = D^(-1/2) (A - W) u with u = D^(-1/2) s and
-    (A - W) u = (1 - c / T) * (A u) - A (c * u) / T - w_d / T * (M u).
+    W is the cell pair similarity matrix (Eq. 2) of the product graph with adjacency A
+    and degree matrix D (Eq. 1),
+    W = A ⊙ (w_degree W_degree + w_intensity W_intensity + w_distance W_distance) / T,
+    with the cross-similarities W_x = J - D_x of the cross-distances D_x (Eqs. 7, 12,
+    16) and the total weight T = 2 w_degree + 2 w_intensity + w_distance (only the
+    weights of the cross-distances used), so that the entries of W lie in [0, 1].
+    For cell pairs v = (a, x) and w = (b, y), this is
+    W(v, w) = A(v, w) (1 - (c(v) + c(w) + w_distance M(v, w)) / T), where
+    c = w_degree D_degree + w_intensity D_intensity is the weighted sum of the
+    cross-distances of the cell pairs (Eqs. 6, 11) and M = A ⊙ D_distance the distance
+    cross-distance term (distance_cdist, Eq. 15). Since the cell pair terms are
+    separable, W~ s = D^(-1/2) W u with u = D^(-1/2) s and
+    W u = (1 - c / T) * (A u) - A (c * u) / T - w_distance / T * (M u).
     """
 
     def __init__(
@@ -26,8 +32,8 @@ class NormalizedSimilarityMatrix:
         """Initialize from the product graph and the cross-distances.
 
         cell_pair_cdists holds pairs of weights and cross-distances of the cell pairs
-        (in the order of the product graph); distance_weight is the weight of the
-        distance cross-distances of the product graph (distance_cdist).
+        (e.g. w_degree and D_degree, in the order of the product graph); distance_weight
+        is the weight w_distance of the distance cross-distance term (distance_cdist).
         """
         self.product_graph = product_graph
         deg = product_graph.degrees.astype(precision)
