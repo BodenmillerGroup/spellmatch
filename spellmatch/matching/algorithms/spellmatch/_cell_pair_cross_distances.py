@@ -5,11 +5,13 @@ from scipy.spatial import distance
 class CellPairCrossDistances:
     """Cross-distances between cell embeddings, in [0, 1].
 
-    The cross-distances are computed for all cell pairs or for the given cell pairs
-    only. Cosine and correlation distances, which lie in [0, 2], are scaled to [0, 1].
-    Thresholded differences (one-dimensional embeddings) are squared differences
-    relative to a threshold, clamped to [0, 1]. If a NaN value is given, undefined
-    distances (e.g. of zero vectors) are replaced by it.
+    Represents a cell cross-distance matrix such as D_intensity^(shared) (Eq. 9) or
+    D_intensity^(all) (Eq. 10) by the cell embeddings, from which the cross-distances
+    are computed for all cell pairs or for the given cell pairs only. Cosine and
+    correlation distances, which lie in [0, 2], are scaled to [0, 1]. Thresholded
+    differences (one-dimensional embeddings) are squared differences relative to a
+    threshold, clamped to [0, 1]. If a NaN value is given, undefined distances (e.g. of
+    zero vectors) are replaced by it.
     """
 
     def __init__(
@@ -36,7 +38,7 @@ class CellPairCrossDistances:
     ) -> np.ndarray:
         """Compute the cross-distances of all cell pairs or of the given cell pairs.
 
-        cell_pairs holds flat indices i * n2 + j; without cell pairs, the
+        cell_pairs holds flat indices a * n2 + x; without cell pairs, the
         cross-distances of all cell pairs are returned in this (row-major) order. The
         given cell pairs are computed in chunks of at most chunk_size cell pairs to
         bound temporary memory.

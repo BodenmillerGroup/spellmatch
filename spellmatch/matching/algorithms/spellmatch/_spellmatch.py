@@ -46,7 +46,50 @@ def spellmatch_get_mask_matching_algorithm(
 
 
 class Spellmatch(IterativeGraphMatchingAlgorithm):
+    """Spellmatch algorithm for matching spatial cell representations.
+
+    Implements Algorithm 1 of the Spellmatch manuscript (Windhager and Bodenmiller, in
+    preparation), based on FINAL (Zhang and Tong, 2018). The cells of the two images
+    form spatial cell graphs with adjacency matrices A1, A2 (cells at a spatial
+    distance of at most adj_radius are adjacent). The cell alignment scores
+    s = vec(S), S of shape (n1, n2), with s(v) for the cell pair v = n2 * a + x of a
+    source cell a and a target cell x (0-based), minimize the objective (Eq. 3)
+
+        J(s) = alpha * s^T (I - W~) s + (1 - alpha) * ||s - h||^2,
+
+    where W~ = D^(-1/2) W D^(-1/2) is the symmetric normalized cell pair similarity
+    matrix W (Eq. 2, see NormalizedSimilarityMatrix) of the product graph with
+    adjacency A = A1 ⊗ A2 and degree matrix D, and h is the spatial alignment prior
+    (Eqs. 17-19). The objective is minimized by the fixed point iteration
+    s <- alpha * W~ s + (1 - alpha) * h. This is embedded in a rigid graph alignment
+    scheme (IterativeGraphMatchingAlgorithm): after each iteration i, the spatial
+    transform T^(i) is estimated from the top-matched cells, and used for the spatial
+    prior, the maximum spatial cross-distance and the intensity cross-distance from
+    all markers in the next iteration.
+
+    Deviations from the manuscript:
+
+    - max_spatial_cdist (d_max) is a hard constraint: the optimization is restricted
+      to the candidate cell pairs within d_max under T^(i-1) (with the degrees of the
+      restricted product graph), and all other cell pairs receive a score of zero;
+      in the manuscript, d_max only initializes s
+    - s is initialized uniformly (over the candidate cell pairs), and alpha must lie
+      in [0, 1)
+    - by default, the shared-marker intensity cross-distance compares rank-k_SVD
+      reconstructions (as in Zhu et al.), and the all-marker intensity cross-distance
+      uses cosine distances (see SharedIntensityMetric and AllIntensityMetric); for
+      one- or two-dimensional embeddings, thresholded differences or cosine distances
+      are used instead (see _compute_embedding_cdist)
+    - W~ is applied matrix-free instead of being stored (see RestrictedProductGraph
+      and KroneckerProductGraph)
+    - the rigid graph alignment converges on the relative change in S (scores_tol)
+
+    The parameters are described in the documentation (Algorithms > Graph matching).
+    """
+
     class SharedIntensityMetric(Enum):
+        """Metric of the shared-marker intensity cross-distance (Eq. 9)."""
+
         # Pearson correlation distance across the SVD embedding coordinates
         CORRELATION = "correlation"
         # cosine distance between the SVD embeddings (equivalent to the cosine distance
@@ -57,6 +100,8 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         RECONSTRUCTED_CORRELATION = "reconstructed_correlation"
 
     class AllIntensityMetric(Enum):
+        """Metric of the all-marker intensity cross-distance (Eq. 10)."""
+
         # Pearson correlation distance across the CCA embedding coordinates
         CORRELATION = "correlation"
         # cosine distance between the CCA embeddings
@@ -159,6 +204,7 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         prior_transform: ProjectiveTransform | None = None,
         cache: MutableMapping[str, Any] | None = None,
     ) -> tuple[dict[str, Any], xr.DataArray]:
+        """Match point sets (see IterativePointsMatchingAlgorithm.match_points)."""
         self._warned.clear()  # warnings are logged once per matching run
         return super().match_points(
             source_name,
@@ -184,6 +230,11 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         prior_transform: ProjectiveTransform | None,
         cache: MutableMapping[str, Any] | None,
     ) -> tuple[dict[str, Any], xr.DataArray]:
+        """Match the cell graphs constructed from the given points.
+
+        The source points are already transformed by the current spatial transform
+        T^(i-1); they are kept for computing spatial cross-distances while matching.
+        """
         self._current_source_points = source_points
         self._current_target_points = target_points
         info, scores = super()._match_graphs_from_points(
@@ -209,34 +260,50 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         prior_transform: ProjectiveTransform | None,
         cache: MutableMapping[str, Any] | None,
     ) -> tuple[dict[str, Any], xr.DataArray]:
+        """Match the cell graphs in one iteration i of the rigid graph alignment.
+
+        Finds the candidate cell pairs (within max_spatial_cdist under the current
+        spatial transform T^(i-1), or all cell pairs), computes the cross-distances of
+        the (candidate) cell pairs (degree: Eq. 6, intensity: Eqs. 9-10) and the
+        product graph (restricted to the candidate cell pairs, or applied via Kronecker
+        products for all cell pairs), and optimizes the cell alignment scores for the
+        given or an automatically selected λ (Eq. 11). Without a spatial transform
+        (prior_transform is None, i.e. in the first iteration without an initial
+        alignment), the spatial prior, max_spatial_cdist and the intensity
+        cross-distance from all markers are not used. For unchanged cell graphs, the
+        shared-marker cell embeddings and the product graph are cached across
+        iterations.
+        """
         if self.distance_weight > 0 and (
             source_graph.dists is None or target_graph.dists is None
         ):
             raise SpellmatchException(
                 "Distances are required for computing their cross-distance"
             )
-        c = cache if cache is not None else {}
+        cache = cache if cache is not None else {}
         if (
-            c.get("cdist_source_graph") is not source_graph
-            or c.get("cdist_target_graph") is not target_graph
+            cache.get("cdist_source_graph") is not source_graph
+            or cache.get("cdist_target_graph") is not target_graph
         ):
-            c.pop("product_graph", None)
-            c.pop("intensity_cdist_shared", None)
-            c["cdist_source_graph"] = source_graph
-            c["cdist_target_graph"] = target_graph
-        if "intensity_cdist_shared" not in c:
-            c["intensity_cdist_shared"] = None
+            cache.pop("product_graph", None)
+            cache.pop("intensity_cdist_shared", None)
+            cache["cdist_source_graph"] = source_graph
+            cache["cdist_target_graph"] = target_graph
+        if "intensity_cdist_shared" not in cache:
+            cache["intensity_cdist_shared"] = None
             if self.intensity_weight > 0.0 and self.intensity_interp_lmd != 0.0:
                 if source_intensities is None or target_intensities is None:
                     raise SpellmatchException(
                         "Intensities are required for computing their cross-distance"
                     )
                 logger.debug("Computing intensity cross-distance (shared markers)")
-                c["intensity_cdist_shared"] = self._compute_intensity_cdist_shared(
+                cache["intensity_cdist_shared"] = self._compute_intensity_cdist_shared(
                     source_intensities, target_intensities
                 )
         n1 = len(source_graph)
         n2 = len(target_graph)
+        # spatial cross-distances L (Eq. 17) of the candidate cell pairs within d_max
+        # (hard constraint) or of all cell pairs (for the spatial prior only)
         spatial_cdist = None
         cell_pairs = None
         if (
@@ -271,7 +338,8 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
             logger.info(
                 f"Restricting to {len(cell_pairs)} of {n1 * n2} candidate cell pairs"
             )
-        # cross-distances of the (candidate) cell pairs
+        # cross-distances of the (candidate) cell pairs: degree (Eq. 6), shared-marker
+        # intensity (Eq. 9) and all-marker intensity (Eq. 10)
         degree_cdist = None
         if self.degree_weight > 0.0:
             logger.debug("Computing degree cross-distance")
@@ -281,8 +349,8 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                 cell_pairs,
             )
         intensity_cdist_shared = None
-        if c["intensity_cdist_shared"] is not None:
-            intensity_cdist_shared = c["intensity_cdist_shared"].compute(cell_pairs)
+        if cache["intensity_cdist_shared"] is not None:
+            intensity_cdist_shared = cache["intensity_cdist_shared"].compute(cell_pairs)
         intensity_cdist_all = None
         if self.intensity_weight > 0.0 and self.intensity_interp_lmd != 1.0:
             if source_intensities is None or target_intensities is None:
@@ -310,7 +378,7 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                     source_intensities,
                     target_intensities,
                 ).compute(cell_pairs)
-        product_graph = c.get("product_graph")
+        product_graph = cache.get("product_graph")
         if cell_pairs is not None:
             if not isinstance(
                 product_graph, RestrictedProductGraph
@@ -332,7 +400,7 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                     self.precision,
                     self.distance_cdiff_thres if self.distance_weight > 0 else None,
                 )
-        c["product_graph"] = product_graph
+        cache["product_graph"] = product_graph
         if (
             intensity_cdist_shared is None
             or intensity_cdist_all is None
@@ -359,6 +427,10 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                 lmd,
             )
         else:
+            # automatic λ selection: for n_λ-sel^(try) regularly spaced λ values, match
+            # the cells, assign them naively (linear sum assignment), fit a CCA on the
+            # assigned cell pairs and select the λ with the largest mean of the top
+            # n_λ-sel^(cancor) canonical correlations
             lmd = None
             info = None
             scores_data = None
@@ -441,6 +513,17 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         spatial_cdist: np.ndarray | None,
         lmd: float | None,
     ) -> tuple[dict[str, Any], np.ndarray]:
+        """Optimize the cell alignment scores for a given λ (fixed point iteration).
+
+        The intensity cross-distances are combined as
+        D_intensity = λ D_intensity^(shared) + (1 - λ) D_intensity^(all) (Eq. 11). The
+        spatial prior is h = vec(H) with H = 1 - min((L / θ_prior)^2, 1) for the spatial
+        cross-distances L under the current transform, normalized to sum to one
+        (Eqs. 17-19), or uniform without a spatial prior. Starting from uniform scores,
+        s <- alpha * W~ s + (1 - alpha) * h is iterated until
+        ||s_j - s_(j-1)||_2 < opt_tol (ε_FPI). Returns the scores of all cell pairs as
+        an (n1, n2) matrix, with zeros for cell pairs that are not candidates.
+        """
         if intensity_cdist_shared is not None and intensity_cdist_all is not None:
             logger.debug("Combining intensity cross-distance matrices")
             intensity_cdist = np.asarray(
@@ -472,6 +555,7 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
             product_graph, cell_pair_cdists, self.distance_weight, self.precision
         )
         n_cell_pairs = len(product_graph)
+        # spatial alignment prior h (Eqs. 17-19)
         if (
             self.alpha != 1.0
             and self.spatial_cdist_prior_thres is not None
@@ -492,6 +576,7 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         s = np.ones(n_cell_pairs, dtype=self.precision)
         s /= self.precision(n_cell_pairs)
         assert s.dtype == self.precision
+        # fixed point iteration (Algorithm 1)
         logger.debug("Optimizing")
         opt_converged = False
         seconds = 0
@@ -538,11 +623,12 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
     ) -> tuple[np.ndarray, np.ndarray]:
         """Find the candidate cell pairs within the maximum spatial cross-distance.
 
-        Returns the sorted flat indices i * n2 + j of the candidate cell pairs and their
-        spatial cross-distances. The candidates are found using k-d trees instead of
-        computing the spatial cross-distances of all cell pairs. As the spatial
-        cross-distances are compared in the algorithm precision, the trees are queried
-        with a slightly larger radius.
+        Returns the sorted flat indices a * n2 + x of the candidate cell pairs, i.e. the
+        cell pairs with a spatial cross-distance L(a, x) (Eq. 17) of at most d_max
+        under the current transform, and their spatial cross-distances. The candidates
+        are found using k-d trees instead of computing the spatial cross-distances of
+        all cell pairs. As the spatial cross-distances are compared in the algorithm
+        precision, the trees are queried with a slightly larger radius.
         """
         assert self.max_spatial_cdist is not None
         radius = self.max_spatial_cdist * (1 + 4 * np.finfo(self.precision).eps)
@@ -563,7 +649,12 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
     def _compute_degree_cdist(
         self, deg1: np.ndarray, deg2: np.ndarray, cell_pairs: np.ndarray | None
     ) -> np.ndarray:
-        """Degree cross-distances of all cell pairs (flat) or the given cell pairs."""
+        """Cell degree cross-distances D_degree (Eq. 6) of all or the given cell pairs.
+
+        D_degree(a, x) = min(((deg1(a) - deg2(x)) / θ_degree)^2, 1); returns the
+        cross-distances of all cell pairs (flattened, row-major) or of the given cell
+        pairs (flat indices a * n2 + x).
+        """
         if cell_pairs is None:
             degree_cdist = np.subtract.outer(deg1, deg2).ravel()
         else:
@@ -581,6 +672,17 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         intensities1: pd.DataFrame,
         intensities2: pd.DataFrame,
     ) -> CellPairCrossDistances:
+        """Shared-marker intensity cross-distances D_intensity^(shared) (Eq. 9).
+
+        The intensities of the markers shared by both images (excluding markers without
+        variance in either image) are standardized per image and projected into a
+        common k_SVD-dimensional space using a truncated SVD fitted on the cells of
+        both images. The cross-distances are computed between the SVD embeddings using
+        the shared-marker intensity metric, or, for reconstructed_correlation, between
+        the rank-k_SVD reconstructions (as in Zhu et al.). With up to two shared
+        markers, the standardized intensities are compared directly (see
+        _compute_embedding_cdist for one- or two-dimensional embeddings).
+        """
         columns = [c for c in intensities1.columns if c in intensities2.columns]
         intensities1 = intensities1[columns].astype(self.precision)
         intensities2 = intensities2[columns].astype(self.precision)
@@ -686,7 +788,9 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         intensity_1d_cdiff_thres_sd (pooled) standard deviations, clamped to [0, 1], is
         computed. For two dimensions, the Pearson correlation is always +/-1; instead,
         the cosine distance (scaled to [0, 1]) is computed. Otherwise, the specified
-        (cosine or correlation) distance, which lies in [0, 2], is scaled to [0, 1].
+        (cosine or correlation) distance, which lies in [0, 2], is scaled to [0, 1]
+        (Eqs. 9-10); the correlation distance is the cosine distance between the
+        centered embeddings (Eq. 8, with centering).
         """
         if x1.shape[1] == 1:
             # threshold relative to the pooled standard deviation (much less sensitive
@@ -708,6 +812,7 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
     def _fit_cca(
         self, n_components: int, x: pd.DataFrame, y: pd.DataFrame
     ) -> tuple[CCA, np.ndarray, np.ndarray]:
+        """Fit a CCA on the given cell pairs and return their CCA embeddings."""
         cca = CCA(
             n_components=n_components, max_iter=self.cca_max_iter, tol=self.cca_tol
         )
@@ -732,6 +837,16 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         intensities1: pd.DataFrame,
         intensities2: pd.DataFrame,
     ) -> CellPairCrossDistances:
+        """All-marker intensity cross-distances D_intensity^(all) (Eq. 10).
+
+        A CCA is fitted on the intensities of all markers of preliminarily matched cell
+        pairs: each source cell is matched to its nearest target cell under the current
+        transform (points1 are transformed), of which the n_CCA^(closest) closest cell
+        pairs are kept, and of these the n_CCA^(most certain) cell pairs with the
+        largest margins to the second-nearest target cell. The cross-distances are then
+        computed between the k_CCA-dimensional CCA embeddings of all cells using the
+        all-marker intensity metric (see _compute_embedding_cdist).
+        """
         intensities1 = intensities1.astype(self.precision)
         intensities2 = intensities2.astype(self.precision)
         if len(points2.index) < 2:
@@ -757,21 +872,21 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                 f"({k_closest}), continuing with {k_closest} cells",
             )
             k_most_certain = k_closest
-        ind1 = np.arange(len(points1.index))
-        nn2 = NearestNeighbors(n_neighbors=2)
-        nn2.fit(points2)
-        nn2_dists, nn2_ind = nn2.kneighbors(points1)
-        closest_ind = np.argpartition(nn2_dists[:, 0], k_closest - 1)[:k_closest]
-        ind1 = ind1[closest_ind]
-        nn2_ind = nn2_ind[closest_ind, :]
-        nn2_dists = nn2_dists[closest_ind, :]
-        margins = nn2_dists[:, 1] - nn2_dists[:, 0]
+        fit_cells1 = np.arange(len(points1.index))
+        nearest_neighbors = NearestNeighbors(n_neighbors=2)
+        nearest_neighbors.fit(points2)
+        nearest_dists, nearest_cells2 = nearest_neighbors.kneighbors(points1)
+        closest_ind = np.argpartition(nearest_dists[:, 0], k_closest - 1)[:k_closest]
+        fit_cells1 = fit_cells1[closest_ind]
+        nearest_cells2 = nearest_cells2[closest_ind, :]
+        nearest_dists = nearest_dists[closest_ind, :]
+        margins = nearest_dists[:, 1] - nearest_dists[:, 0]
         most_certain_ind = np.argpartition(-margins, k_most_certain - 1)[
             :k_most_certain
         ]
-        ind1 = ind1[most_certain_ind]
-        nn2_ind = nn2_ind[most_certain_ind, :]
-        nn2_dists = nn2_dists[most_certain_ind, :]
+        fit_cells1 = fit_cells1[most_certain_ind]
+        nearest_cells2 = nearest_cells2[most_certain_ind, :]
+        nearest_dists = nearest_dists[most_certain_ind, :]
         n_components = self.intensity_all_cca_n_components
         n_source_features = len(intensities1.columns)
         if n_components > n_source_features:
@@ -793,7 +908,7 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
                 f"continuing with {n_target_features} intensity components",
             )
             n_components = n_target_features
-        n_fit_cells = len(ind1)
+        n_fit_cells = len(fit_cells1)
         if n_components > n_fit_cells:
             self._warn_once(
                 "cca_fit_cells",
@@ -805,8 +920,8 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
             n_components = n_fit_cells
         cca, cca_intensities1, cca_intensities2 = self._fit_cca(
             n_components,
-            intensities1.iloc[ind1, :],
-            intensities2.iloc[nn2_ind[:, 0], :],
+            intensities1.iloc[fit_cells1, :],
+            intensities2.iloc[nearest_cells2[:, 0], :],
         )
         cca_intensities1 = cca_intensities1.astype(self.precision)
         cca_intensities2 = cca_intensities2.astype(self.precision)
@@ -839,4 +954,4 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
 
 
 class SpellmatchException(SpellmatchMatchingAlgorithmException):
-    pass
+    """Error raised by the Spellmatch algorithm."""

@@ -38,7 +38,12 @@ class SparseGraph:
     def from_points(
         name: str | None, points: pd.DataFrame, adj_radius: float
     ) -> "SparseGraph":
-        """Create a spatial cell graph (cells within ``adj_radius`` are adjacent)."""
+        """Create a spatial cell graph from cell coordinates.
+
+        Cells at a Euclidean distance of at most ``adj_radius`` (r_adj in the
+        manuscript, where adjacency is defined as a distance smaller than r_adj) are
+        adjacent; cells are not adjacent to themselves.
+        """
         dists = sparse.csr_array(
             radius_neighbors_graph(points.to_numpy(), adj_radius, mode="distance")
         )
