@@ -58,6 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scores between iterations (previously absolute, which depended on the number of
   cells); Spellmatch now defaults to `scores_tol=1e-3` (previously `None`, i.e., always
   `max_iter` iterations)
+- Iterative algorithms: stop when the spatial transform enters a cycle, i.e. repeats a
+  transform of an earlier iteration (e.g. alternating between two nearly identical
+  transforms, as can happen with `max_spatial_cdist`); such runs are not converged and
+  report the number of transforms in the cycle (`cycle_length` in the info)
 - Require scikit-image 0.26 or newer (`Transform.from_estimate`), numpy 2.4.2 or newer
   except on macOS (the wheels of numpy 2.3.2–2.4.1 bundle OpenBLAS 0.3.30, which
   deadlocks in linear algebra routines after a fork, e.g. `run_parallel` with the fork

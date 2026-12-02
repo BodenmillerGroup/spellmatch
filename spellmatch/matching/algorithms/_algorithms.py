@@ -582,8 +582,11 @@ class IterativePointsMatchingAlgorithm(PointsMatchingAlgorithm):
         source_name, target_name = make_unique_names(source_name, target_name)
         seconds = 0
         converged = False
+        cycle_length = None
         last_scores = None
         current_transform = prior_transform
+        # transforms used in the previous iterations, for detecting transform cycles
+        previous_transforms: list[ProjectiveTransform] = []
         iteration_cache = dict(cache) if cache is not None else {}
         if prior_transform is not None:
             logger.info(f"Initial transform: {describe_transform(prior_transform)}")
@@ -621,15 +624,36 @@ class IterativePointsMatchingAlgorithm(PointsMatchingAlgorithm):
                     f"({seconds:.3f} seconds)"
                 )
                 break
+            # the iterations are deterministic: if the updated transform repeats a
+            # transform of an earlier iteration, all subsequent iterations repeat, too
+            for i, previous_transform in enumerate(reversed(previous_transforms)):
+                if np.allclose(
+                    updated_transform.params,
+                    previous_transform.params,
+                    rtol=0,
+                    atol=1e-9,
+                ):
+                    cycle_length = i + 2
+                    break
+            if cycle_length is not None:
+                logger.warning(
+                    f"Iterative algorithm entered a cycle of {cycle_length} transforms "
+                    f"after {iteration + 1} iterations ({seconds:.3f} seconds), "
+                    "stopping"
+                )
+                break
+            if current_transform is not None:
+                previous_transforms.append(current_transform)
             last_scores = scores
             current_transform = updated_transform
-        if not converged:
+        if not converged and cycle_length is None:
             logger.warning(
                 f"Iterative algorithm did not converge after {iteration + 1} "
                 f"iterations ({seconds:.3f} seconds)"
             )
         info["iterations"] = iteration + 1
         info["converged"] = converged
+        info["cycle_length"] = cycle_length
         return info, scores
 
     def _update_transform(
