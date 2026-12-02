@@ -55,9 +55,9 @@ Algorithm-specific parameters are described in the
 | CPD, affine | `affine_cpd` | | `w` (`0`), `maxiter` (`50`), `tol` (`0.001`) |
 | CPD, non-rigid | `nonrigid_cpd` | | `w` (`0`), `maxiter` (`50`), `tol` (`0.001`), `beta` (`2`), `lmd` (`2`) |
 | Bayesian Coherent Point Drift (BCPD) | `combined_bcpd` | [Hirose, 2021](https://doi.org/10.1109/tpami.2020.2971687) | `w` (`0`), `maxiter` (`50`), `tol` (`0.001`), `lmd` (`50`), `beta` (`2`), `k` (`1e20`), `gamma` (`1`) |
-| Gaussian Mixture Models Registration (GMMReg), rigid | `rigid_gmmreg` | [Jian and Vemuri, 2005](https://doi.org/10.1109/iccv.2005.17) | `maxiter` (`1`), `tol` (`0.001`), `opt_maxiter` (`50`), `opt_tol` (`0.001`), `sigma` (`1`), `delta` (`0.9`), `n_gmm_components` (`800`), `use_estimated_sigma` (`True`) |
+| Gaussian Mixture Models Registration (GMMReg), rigid | `rigid_gmmreg` | [Jian and Vemuri, 2005](https://doi.org/10.1109/iccv.2005.17) | `maxiter` (`1`), `tol` (`0.001`), `opt_maxiter` (`50`), `opt_tol` (`1e-6`), `sigma` (`1`), `delta` (`0.9`), `n_gmm_components` (`800`), `use_estimated_sigma` (`True`) |
 | GMMReg, thin plate spline (TPS) | `tps_gmmreg` | | as `rigid_gmmreg`, plus `alpha` (`1`), `beta` (`0.1`) |
-| Support Vector Registration (SVR), rigid | `rigid_svr` | [Campbell and Petersson, 2015](https://doi.org/10.1109/iccv.2015.488) | `maxiter` (`1`), `tol` (`0.001`), `opt_maxiter` (`50`), `opt_tol` (`0.001`), `sigma` (`1`), `delta` (`0.9`), `gamma` (`0.5`), `nu` (`0.1`), `use_estimated_sigma` (`True`) |
+| Support Vector Registration (SVR), rigid | `rigid_svr` | [Campbell and Petersson, 2015](https://doi.org/10.1109/iccv.2015.488) | `maxiter` (`1`), `tol` (`0.001`), `opt_maxiter` (`50`), `opt_tol` (`1e-6`), `sigma` (`1`), `delta` (`0.9`), `gamma` (`0.5`), `nu` (`0.1`), `use_estimated_sigma` (`True`) |
 | SVR, thin plate spline (TPS) | `tps_svr` | | as `rigid_svr`, plus `alpha` (`1`), `beta` (`10`) |
 
 !!! note "GPU acceleration"

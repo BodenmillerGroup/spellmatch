@@ -19,7 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The point set registration algorithms from probreg (CPD, BCPD, GMMReg, SVR) are now
   included as pure Python code (adapted from probreg 0.3.8); probreg and its
   dependencies (open3d, compiled extensions) are no longer required. Changed defaults:
-  BCPD `lmd=50` and new parameter `beta=2` (Gaussian kernel), TPS-SVR `beta=10`
+  BCPD `lmd=50` and new parameter `beta=2` (Gaussian kernel), TPS-SVR `beta=10`, and
+  GMMReg/SVR `opt_tol=1e-6` (on the normalized point sets, the optimizer otherwise stops
+  before GMMReg improves the transform)
 - The `cuda` extra installs prebuilt CuPy for CUDA 12 including the CUDA toolkit
   libraries and headers (`cupy-cuda12x[ctk]`), instead of `cupy` (built from source,
   requiring a CUDA toolkit installation)
