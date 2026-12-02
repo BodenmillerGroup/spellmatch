@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the first estimated transform on; previously, the untransformed cell coordinates were
   used, i.e. the images were implicitly assumed to be aligned. Pass an identity
   transform as prior transform to restore the previous behavior
+- Semi-synthetic benchmark: runs pass an identity transform as prior transform (the
+  simulated sections share the coordinates of the original image), so that the spatial
+  prior and `max_spatial_cdist` apply from the first iteration, as in previous versions
 - Spellmatch: `alpha` must be smaller than 1; without a spatial prior (`alpha=1`), the
   fixed point iteration is ill-defined (documented, no change in behavior)
 - Spellmatch: less verbose log output; per-step and per-λ messages are logged at the

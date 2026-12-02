@@ -11,6 +11,7 @@ import pandas as pd
 import xarray as xr
 import yaml
 from pydantic import BaseModel
+from skimage.transform import EuclideanTransform
 
 try:
     from simutome import Simutome
@@ -476,6 +477,10 @@ class SemisyntheticBenchmark:
                         "target_name": "target",
                         "target_points": target_points,
                         "target_intensities": target_intensities,
+                        # the simulated sections share the coordinates of the original
+                        # image (mis-alignment is simulated): identity transform, so
+                        # that spatial priors and constraints apply from the start
+                        "prior_transform": EuclideanTransform(),
                         **run_config.match_points_kwargs,
                     },
                     algorithm_is_directed=run_config.algorithm_is_directed,
