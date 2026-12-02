@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the first estimated transform on; previously, the untransformed cell coordinates were
   used, i.e. the images were implicitly assumed to be aligned. Pass an identity
   transform as prior transform to restore the previous behavior
+- Semi-synthetic benchmark: runs pass an identity transform as prior transform (the
+  simulated sections share the coordinates of the original image), so that the spatial
+  prior and `max_spatial_cdist` apply from the first iteration, as in previous versions
 - Spellmatch: `alpha` must be smaller than 1; without a spatial prior (`alpha=1`), the
   fixed point iteration is ill-defined (documented, no change in behavior)
 - Spellmatch: less verbose log output; per-step and per-λ messages are logged at the
@@ -115,6 +118,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   centroids; Save is only enabled with enough cell pairs for the transform type
 - `register intensities`: metric sampling (`RANDOM`/`REGULAR` sampling strategies) is now
   reproducible by default (`sampling_seed=42`; set to `0` for wall-clock seeding)
+- Semi-synthetic benchmark: `algorithm_is_directed` was ignored when generating run
+  configurations, so reverse matching was never performed for directed algorithms
+  (e.g. ICP, CPD)
+- Semi-synthetic benchmark: `SemisyntheticBenchmark.load` failed (YAML loader, swapped
+  arguments, `config.yml` instead of `config.yaml` written by `save`, and tuples in the
+  configuration, which are now restored as tuples)
+- Semi-synthetic benchmark: missing reverse scores files are detected robustly
+- Benchmark metrics: the entropy metric could return NaN, normalizing metrics modified
+  the scores in-place (shared with subsequent assignments/metrics), and the margin
+  metric failed for a single source or target cell
+- `run_parallel`: deadlock when many results were queued, and indefinite blocking when
+  worker processes terminated unexpectedly (now raises a `RuntimeError`)
 
 ## [0.1.0] - 2022-05-19
 
