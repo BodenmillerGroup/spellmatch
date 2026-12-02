@@ -119,7 +119,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   configurations, so reverse matching was never performed for directed algorithms
   (e.g. ICP, CPD)
 - Semi-synthetic benchmark: `SemisyntheticBenchmark.load` failed (YAML loader, swapped
-  arguments, and `config.yml` instead of `config.yaml` written by `save`)
+  arguments, `config.yml` instead of `config.yaml` written by `save`, and tuples in the
+  configuration, which are now restored as tuples)
 - Semi-synthetic benchmark: missing reverse scores files are detected robustly
 - Benchmark metrics: the entropy metric could return NaN, normalizing metrics modified
   the scores in-place (shared with subsequent assignments/metrics), and the margin

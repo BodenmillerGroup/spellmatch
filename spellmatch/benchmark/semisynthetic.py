@@ -25,6 +25,20 @@ from ..io import read_scores
 from ._benchmark import RunConfig, run_parallel, run_sequential
 
 
+class _ConfigLoader(yaml.SafeLoader):
+    """Safe YAML loader that restores tuples (written as !!python/tuple by save).
+
+    Tuples in the configuration (e.g. the simutome parameter image_translation) must
+    not be loaded as lists, as simutome compares them to tuples.
+    """
+
+
+_ConfigLoader.add_constructor(
+    "tag:yaml.org,2002:python/tuple",
+    lambda loader, node: tuple(loader.construct_sequence(node)),
+)
+
+
 class SemisyntheticBenchmarkConfig(BaseModel):
     class AlgorithmConfig(BaseModel):
         algorithm_name: str
@@ -237,7 +251,7 @@ class SemisyntheticBenchmark:
         if not config_file.exists() and config_file.with_suffix(".yml").exists():
             config_file = config_file.with_suffix(".yml")  # legacy file name
         with config_file.open("r") as f:
-            config_dict = yaml.safe_load(f)
+            config_dict = yaml.load(f, Loader=_ConfigLoader)
         config = SemisyntheticBenchmarkConfig.model_validate(config_dict)
         return SemisyntheticBenchmark(benchmark_dir, config)
 
