@@ -47,6 +47,23 @@ zero.
     In other words, the *Spellmatch* algorithm can be seen as a GAP solver, with
     a search space constrained to the local neighborhood of cells.
 
+!!! note "Memory and runtime"
+    Without `max_spatial_cdist`, all n<sub>1</sub>·n<sub>2</sub> cell pairs are
+    considered. The product graph of the two cell graphs is then applied without
+    constructing it (via Kronecker products), so that memory grows with the number of
+    cell pairs. With `distance_weight > 0`, a sparse correction for pairs of
+    neighboring cell pairs whose neighbor distances differ by more than
+    `distance_cdiff_thres` is added, which can dominate memory (e.g., about 7 GB for
+    about 5,000 cells per image on synthetic tissue with about 11 neighbors per cell).
+    With `max_spatial_cdist`, only the cell pairs within `max_spatial_cdist` under the
+    current spatial transform are considered, so that memory and runtime grow with
+    their number (e.g., about 5.5 GB for about 20,000 cells per image with
+    `max_spatial_cdist=25`). For large images, specify `max_spatial_cdist` together
+    with a prior transform (e.g., an identity transform if the images are already
+    aligned): without a prior transform, the first iteration considers all cell pairs.
+    In all cases, the cell alignment scores are returned as a dense
+    n<sub>1</sub>&nbsp;×&nbsp;n<sub>2</sub> matrix.
+
 Parameters (symbols refer to the manuscript, where applicable):
 
 | Parameter | Symbol | Default | Description |

@@ -18,12 +18,13 @@ There are three main types of matching algorithms implemented in spellmatch:
   projective *transform*. *Bounding boxes* may be specified to exclude non-overlapping
   spatial regions from the matching process.
 
-- **Graph matching algorithms** take pairs of *spatial cell graphs* (i.e., adjacency
-  matrices) to produce cell alignment scores. Optionally, these cell graphs can be
-  *attributed*: single-cell *intensities* can be specified as node features, and spatial
-  cell-cell *distances* can be specified as edge features. In general, graph matching
-  algorithms do not consider spatial alignment *per se*, however, when used in points
-  matching mode (see below), they may take spatial alignment into consideration.
+- **Graph matching algorithms** take pairs of *spatial cell graphs* (i.e., symmetric
+  adjacency matrices of undirected graphs) to produce cell alignment scores.
+  Optionally, these cell graphs can be *attributed*: single-cell *intensities* can be
+  specified as node features, and spatial cell-cell *distances* can be specified as edge
+  features. In general, graph matching algorithms do not consider spatial alignment
+  *per se*, however, when used in points matching mode (see below), they may take
+  spatial alignment into consideration.
 
 ## Algorithm polymorphism
 
