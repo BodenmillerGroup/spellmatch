@@ -1253,8 +1253,9 @@ def cli_register_intensities(
     "--prior-transform",
     "--prior-transforms",
     "prior_transform_path",
-    type=click.Path(exists=True, path_type=Path),
-    help="Spatial alignment prior file",
+    help="Spatial alignment prior file (directory), or 'estimate' to estimate the "
+    "initial alignment from the matched cells; without a prior transform, the images "
+    "are assumed to be aligned",
 )
 @click.option(
     "--reverse/--no-reverse",
@@ -1289,7 +1290,7 @@ def cli_match(
     target_clipping_quantile: float | None,
     source_gaussian_filter_sigma: float | None,
     target_gaussian_filter_sigma: float | None,
-    prior_transform_path: Path | None,
+    prior_transform_path: str | Path | None,
     reverse: bool,
     scores_path: Path,
 ) -> None:
@@ -1314,6 +1315,16 @@ def cli_match(
     target_panel = None
     if target_panel_file.exists():
         target_panel = io.read_panel(target_panel_file)
+    estimate_prior_transform = prior_transform_path == "estimate"
+    if estimate_prior_transform or prior_transform_path is None:
+        prior_transform_path = None
+    else:
+        prior_transform_path = Path(prior_transform_path)
+        if not prior_transform_path.exists():
+            raise click.BadParameter(
+                f"'{prior_transform_path}' does not exist and is not 'estimate'",
+                param_hint="--prior-transform",
+            )
     if (
         source_mask_path.is_file()
         and target_mask_path.is_file()
@@ -1447,13 +1458,16 @@ def cli_match(
                 f"Prior transform: {prior_transform_file.name} "
                 f"({describe_transform(prior_transform)})"
             )
+        elif estimate_prior_transform:
+            prior_transform = "estimate"
+            logger.info("Prior transform: estimate (from the matched cells)")
         else:
             prior_transform = None
-            logger.info("Prior transform: None")
+            logger.info("Prior transform: None (images assumed to be aligned)")
         if reverse:
             source_mask, target_mask = target_mask, source_mask
             source_img, target_img = target_img, source_img
-            if prior_transform is not None:
+            if isinstance(prior_transform, ProjectiveTransform):
                 prior_transform_matrix = np.linalg.inv(prior_transform.params)
                 prior_transform = ProjectiveTransform(matrix=prior_transform_matrix)
         info, scores = mask_matching_algorithm.match_masks(

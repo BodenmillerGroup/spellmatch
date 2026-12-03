@@ -3,7 +3,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, MutableMapping
 from enum import Enum
 from timeit import default_timer as timer
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -46,7 +46,7 @@ class _MaskMatchingMixin:
         target_mask: xr.DataArray,
         source_img: xr.DataArray | None = None,
         target_img: xr.DataArray | None = None,
-        prior_transform: ProjectiveTransform | None = None,
+        prior_transform: ProjectiveTransform | Literal["estimate"] | None = None,
         cache: MutableMapping[str, Any] | None = None,
     ) -> tuple[dict[str, Any], xr.DataArray]:
         self._pre_match_masks(
@@ -73,7 +73,7 @@ class _MaskMatchingMixin:
         target_mask: xr.DataArray,
         source_img: xr.DataArray | None,
         target_img: xr.DataArray | None,
-        prior_transform: ProjectiveTransform | None,
+        prior_transform: ProjectiveTransform | Literal["estimate"] | None,
         cache: MutableMapping[str, Any] | None,
     ) -> None:
         pass
@@ -85,7 +85,7 @@ class _MaskMatchingMixin:
         target_mask: xr.DataArray,
         source_img: xr.DataArray | None,
         target_img: xr.DataArray | None,
-        prior_transform: ProjectiveTransform | None,
+        prior_transform: ProjectiveTransform | Literal["estimate"] | None,
         cache: MutableMapping[str, Any] | None,
     ) -> tuple[dict[str, Any], xr.DataArray]:
         raise NotImplementedError()
@@ -96,7 +96,7 @@ class _MaskMatchingMixin:
         target_mask: xr.DataArray,
         source_img: xr.DataArray | None,
         target_img: xr.DataArray | None,
-        prior_transform: ProjectiveTransform | None,
+        prior_transform: ProjectiveTransform | Literal["estimate"] | None,
         cache: MutableMapping[str, Any] | None,
         info: dict[str, Any],
         scores: xr.DataArray,
@@ -131,7 +131,7 @@ class _PointsMatchingMixin:
         target_mask: xr.DataArray,
         source_img: xr.DataArray | None,
         target_img: xr.DataArray | None,
-        prior_transform: ProjectiveTransform | None,
+        prior_transform: ProjectiveTransform | Literal["estimate"] | None,
         cache: MutableMapping[str, Any] | None,
     ) -> tuple[dict[str, Any], xr.DataArray]:
         logger.debug("Extracting points from masks")
@@ -206,10 +206,12 @@ class _PointsMatchingMixin:
         target_bbox: Polygon | None = None,
         source_intensities: pd.DataFrame | None = None,
         target_intensities: pd.DataFrame | None = None,
-        prior_transform: ProjectiveTransform | None = None,
+        prior_transform: ProjectiveTransform | Literal["estimate"] | None = None,
         cache: MutableMapping[str, Any] | None = None,
     ) -> tuple[dict[str, Any], xr.DataArray]:
         source_name, target_name = make_unique_names(source_name, target_name)
+        if prior_transform == "estimate":
+            prior_transform = None
         transformed_source_points = source_points
         if prior_transform is not None:
             logger.debug("Transforming source points")
@@ -511,7 +513,7 @@ class PointsMatchingAlgorithm(MaskMatchingAlgorithm, _PointsMatchingMixin):
         target_mask: xr.DataArray,
         source_img: xr.DataArray | None,
         target_img: xr.DataArray | None,
-        prior_transform: ProjectiveTransform | None,
+        prior_transform: ProjectiveTransform | Literal["estimate"] | None,
         cache: MutableMapping[str, Any] | None,
     ) -> tuple[dict[str, Any], xr.DataArray]:
         return self._match_points_from_masks(
@@ -576,10 +578,14 @@ class IterativePointsMatchingAlgorithm(PointsMatchingAlgorithm):
         target_bbox: Polygon | None = None,
         source_intensities: pd.DataFrame | None = None,
         target_intensities: pd.DataFrame | None = None,
-        prior_transform: ProjectiveTransform | None = None,
+        prior_transform: ProjectiveTransform | Literal["estimate"] | None = None,
         cache: MutableMapping[str, Any] | None = None,
     ) -> tuple[dict[str, Any], xr.DataArray]:
         source_name, target_name = make_unique_names(source_name, target_name)
+        if prior_transform is None:
+            prior_transform = self.transform_type(dimensionality=source_points.shape[1])
+        elif prior_transform == "estimate":
+            prior_transform = None
         seconds = 0
         converged = False
         cycle_length = None
@@ -591,7 +597,7 @@ class IterativePointsMatchingAlgorithm(PointsMatchingAlgorithm):
         if prior_transform is not None:
             logger.info(f"Initial transform: {describe_transform(prior_transform)}")
         else:
-            logger.info("Initial transform: None")
+            logger.info("Initial transform: None (estimated from the matched cells)")
         for iteration in range(self.max_iter):
             start = timer()
             logger.info(f"Iterative algorithm iteration {iteration + 1}")
