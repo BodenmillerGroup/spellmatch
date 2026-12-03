@@ -64,6 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a source cell between the transforms of consecutive iterations (in the unit of the
   cell coordinates), instead of the Frobenius norm of the change in the transform
   matrix, which mixed rotation and translation
+- Points matching: a warning is logged if outlier filtering excludes more than half of
+  the source or target cells (e.g. because of a wrong spatial transform)
 - Require scikit-image 0.26 or newer (`Transform.from_estimate`), numpy 2.4.2 or newer
   except on macOS (the wheels of numpy 2.3.2–2.4.1 bundle OpenBLAS 0.3.30, which
   deadlocks in linear algebra routines after a fork, e.g. `run_parallel` with the fork
