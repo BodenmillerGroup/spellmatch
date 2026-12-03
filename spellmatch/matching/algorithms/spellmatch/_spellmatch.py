@@ -3,7 +3,7 @@ import warnings
 from collections.abc import Callable, MutableMapping
 from enum import Enum
 from timeit import default_timer as timer
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -201,7 +201,7 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         target_bbox: Polygon | None = None,
         source_intensities: pd.DataFrame | None = None,
         target_intensities: pd.DataFrame | None = None,
-        prior_transform: ProjectiveTransform | None = None,
+        prior_transform: ProjectiveTransform | Literal["estimate"] | None = None,
         cache: MutableMapping[str, Any] | None = None,
     ) -> tuple[dict[str, Any], xr.DataArray]:
         """Match point sets (see IterativePointsMatchingAlgorithm.match_points)."""
@@ -268,11 +268,11 @@ class Spellmatch(IterativeGraphMatchingAlgorithm):
         product graph (restricted to the candidate cell pairs, or applied via Kronecker
         products for all cell pairs), and optimizes the cell alignment scores for the
         given or an automatically selected λ (Eq. 11). Without a spatial transform
-        (prior_transform is None, i.e. in the first iteration without an initial
-        alignment), the spatial prior, max_spatial_cdist and the intensity
-        cross-distance from all markers are not used. For unchanged cell graphs, the
-        shared-marker cell embeddings and the product graph are cached across
-        iterations.
+        (prior_transform is None, i.e. in the first iteration with
+        prior_transform="estimate"), the spatial prior, max_spatial_cdist and the
+        intensity cross-distance from all markers are not used. For unchanged cell
+        graphs, the shared-marker cell embeddings and the product graph are cached
+        across iterations.
         """
         if self.distance_weight > 0 and (
             source_graph.dists is None or target_graph.dists is None

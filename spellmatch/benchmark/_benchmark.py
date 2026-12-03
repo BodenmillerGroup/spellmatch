@@ -55,12 +55,12 @@ def run(
             start = timer()
             info, scores = algorithm.match_points(**run_config.match_points_kwargs)
             if run_config.algorithm_is_directed:
-                inv_prior_transform = None
-                if "prior_transform" in run_config.match_points_kwargs:
+                inv_prior_transform = run_config.match_points_kwargs.get(
+                    "prior_transform"
+                )
+                if isinstance(inv_prior_transform, ProjectiveTransform):
                     inv_prior_transform = ProjectiveTransform(
-                        matrix=np.linalg.inv(
-                            run_config.match_points_kwargs["prior_transform"].params
-                        )
+                        matrix=np.linalg.inv(inv_prior_transform.params)
                     )
                 reverse_info, reverse_scores = algorithm.match_points(
                     run_config.match_points_kwargs["target_name"],

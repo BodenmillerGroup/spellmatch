@@ -27,7 +27,11 @@ spatial alignment (cf. image co-registration) as a weighted prior for matching c
 by the prior. Furthermore, the *Spellmatch* algorithm can be *constrained* to only match
 cells in spatial proximity (`max_spatial_cdist`): cell pairs farther apart under the
 current spatial transform are excluded from the optimization and receive a score of
-zero.
+zero. The initial spatial alignment is given as a prior transform (CLI:
+`--prior-transform`). Without a prior transform, the images are assumed to be aligned;
+with `prior_transform="estimate"` (CLI: `--prior-transform estimate`), the initial
+alignment is estimated from cells matched without spatial information in the first
+iteration.
 
 !!! note "The *Spellmatch* algorithm and the Iterative Closest Points (ICP) algorithm"
     By setting `alpha` to `0` (and specifying `spatial_cdist_prior_thres`), the cell
@@ -58,9 +62,9 @@ zero.
     With `max_spatial_cdist`, only the cell pairs within `max_spatial_cdist` under the
     current spatial transform are considered, so that memory and runtime grow with
     their number (e.g., about 5.5 GB for about 20,000 cells per image with
-    `max_spatial_cdist=25`). For large images, specify `max_spatial_cdist` together
-    with a prior transform (e.g., an identity transform if the images are already
-    aligned): without a prior transform, the first iteration considers all cell pairs.
+    `max_spatial_cdist=25`). For large images, specify `max_spatial_cdist`; with
+    `prior_transform="estimate"` (no initial alignment), the first iteration considers
+    all cell pairs.
     In all cases, the cell alignment scores are returned as a dense
     n<sub>1</sub>&nbsp;×&nbsp;n<sub>2</sub> matrix.
 
@@ -80,8 +84,8 @@ Parameters (symbols refer to the manuscript, where applicable):
 | `filter_outliers` | | `True` | Whether to exclude cells outside of the overlapping image region (bounding boxes, extended by `adj_radius`) from matching |
 | `adj_radius` | r<sub>adj</sub> | `15` | Physical radius in which cells are considered neighbors |
 | `alpha` | α | `0.8` | Regularization parameter in `[0, 1)` (`0`: spatial prior only; the closer to `1`, the smaller the influence of the spatial prior) |
-| `spatial_cdist_prior_thres` | θ<sub>prior</sub> | | Spatial cell cross-distance threshold for the spatial prior (soft constraint), under the current spatial transform; if not specified, a uniform prior is used. Without a prior transform, the spatial prior is only used from the first estimated transform on (pass an identity transform if the images are already aligned) |
-| `max_spatial_cdist` | d<sub>max</sub> | | Maximum spatial cell cross-distance for matching cells (hard constraint), under the current spatial transform; if not specified, all cell pairs are considered. Without a prior transform, the constraint is only applied from the first estimated transform on (pass an identity transform if the images are already aligned) |
+| `spatial_cdist_prior_thres` | θ<sub>prior</sub> | | Spatial cell cross-distance threshold for the spatial prior (soft constraint), under the current spatial transform; if not specified, a uniform prior is used. With `prior_transform="estimate"`, the spatial prior is only used from the first estimated transform on |
+| `max_spatial_cdist` | d<sub>max</sub> | | Maximum spatial cell cross-distance for matching cells (hard constraint), under the current spatial transform; if not specified, all cell pairs are considered. With `prior_transform="estimate"`, the constraint is only applied from the first estimated transform on |
 | `degree_weight` | w<sub>degree</sub> | `0` | Relative importance of cell degrees (number of neighbors) |
 | `degree_cdiff_thres` | θ<sub>degree</sub> | `3` | Cell degree difference threshold |
 | `intensity_weight` | w<sub>intensity</sub> | `0` | Relative importance of cell intensities |
@@ -89,7 +93,7 @@ Parameters (symbols refer to the manuscript, where applicable):
 | `intensity_interp_cca_n_components` | n<sup>(cancor)</sup><sub>λ-sel</sub> | `10` | Number of canonical correlations used for automatic λ selection |
 | `intensity_shared_pca_n_components` | k<sub>SVD</sub> | `5` | Number of SVD components for the shared-marker intensity cross-distance. Shared-marker intensities are standardized per dataset; markers without variance in either dataset are excluded. With only one (two) shared marker(s), the SVD is skipped; with only one (two) shared marker(s) or SVD component(s), the specified metric is replaced by the squared difference relative to `intensity_1d_cdiff_thres_sd` (pooled) standard deviations, clamped to [0, 1] (cosine distance) |
 | `intensity_shared_metric` | | `reconstructed_correlation` | Distance between SVD-embedded shared-marker intensities: `reconstructed_correlation` (Pearson correlation across markers between rank-k SVD reconstructions, as in MARIO), `cosine` (cosine distance between SVD embeddings), or `correlation` (Pearson correlation across SVD components; default of spellmatch 0.1) |
-| `intensity_all_cca_fit_k_closest` | n<sup>(closest)</sup><sub>CCA</sub> | `500` | Number of spatially closest cell pairs considered for fitting the CCA (all-marker intensity cross-distance); limited to the number of source cells. Without a prior transform, the all-marker intensity cross-distance is only used from the first estimated transform on |
+| `intensity_all_cca_fit_k_closest` | n<sup>(closest)</sup><sub>CCA</sub> | `500` | Number of spatially closest cell pairs considered for fitting the CCA (all-marker intensity cross-distance); limited to the number of source cells. With `prior_transform="estimate"`, the all-marker intensity cross-distance is only used from the first estimated transform on |
 | `intensity_all_cca_fit_k_most_certain` | n<sup>(most certain)</sup><sub>CCA</sub> | `100` | Number of most certain cell pairs (largest spatial margins) used for fitting the CCA; limited to n<sup>(closest)</sup><sub>CCA</sub> |
 | `intensity_all_cca_n_components` | k<sub>CCA</sub> | `10` | Number of CCA components for the all-marker intensity cross-distance; limited to the number of markers in either panel and to the number of cells used for fitting the CCA. With only one (two) CCA component(s), the specified metric is replaced by the squared difference relative to `intensity_1d_cdiff_thres_sd` (pooled) standard deviations, clamped to [0, 1] (cosine distance) |
 | `intensity_all_metric` | | `cosine` | Distance between CCA-embedded intensities: `cosine` (cosine distance between CCA embeddings) or `correlation` (Pearson correlation across CCA components; default of spellmatch 0.1) |
