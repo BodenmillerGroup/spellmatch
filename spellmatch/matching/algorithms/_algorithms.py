@@ -248,6 +248,15 @@ class _PointsMatchingMixin:
                 filtered_target_intensities = target_intensities.loc[
                     filtered_target_points.index, :
                 ]
+            for points, filtered_points in [
+                (transformed_source_points, filtered_transformed_source_points),
+                (target_points, filtered_target_points),
+            ]:
+                if len(filtered_points.index) < 0.5 * len(points.index):
+                    excluded = 1 - len(filtered_points.index) / len(points.index)
+                    logger.warning(
+                        f"Outlier filtering excluded {excluded:.0%} of the cells"
+                    )
         self._pre_match_points(
             source_name,
             target_name,
