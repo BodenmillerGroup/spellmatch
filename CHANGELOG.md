@@ -41,15 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   intensities using the cosine distance between CCA embeddings (previously: Pearson
   correlation across CCA components). Set both parameters to `correlation` to restore
   the previous behavior.
-- Spellmatch: without a prior transform, the spatial prior (`spatial_cdist_prior_thres`),
-  the maximum spatial cross-distance (`max_spatial_cdist`) and the intensity
-  cross-distance from all markers (CCA fitted on spatially close cells) are used from
-  the first estimated transform on; previously, the untransformed cell coordinates were
-  used, i.e. the images were implicitly assumed to be aligned. Pass an identity
-  transform as prior transform to restore the previous behavior
-- Semi-synthetic benchmark: runs pass an identity transform as prior transform (the
-  simulated sections share the coordinates of the original image), so that the spatial
-  prior and `max_spatial_cdist` apply from the first iteration, as in previous versions
+- Iterative algorithms: new option `prior_transform="estimate"` (CLI: `--prior-transform
+  estimate`) for images without an initial alignment, for which the initial transform
+  is estimated from the matched cells: Spellmatch uses the spatial prior
+  (`spatial_cdist_prior_thres`), the maximum spatial cross-distance
+  (`max_spatial_cdist`) and the intensity cross-distance from all markers (CCA fitted
+  on spatially close cells) from the first estimated transform on. Without a prior
+  transform, the images are assumed to be aligned (identity transform), as before
 - Spellmatch: `alpha` must be smaller than 1; without a spatial prior (`alpha=1`), the
   fixed point iteration is ill-defined (documented, no change in behavior)
 - Spellmatch: less verbose log output; per-step and per-λ messages are logged at the
@@ -66,6 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a source cell between the transforms of consecutive iterations (in the unit of the
   cell coordinates), instead of the Frobenius norm of the change in the transform
   matrix, which mixed rotation and translation
+- Points matching: a warning is logged if outlier filtering excludes more than half of
+  the source or target cells (e.g. because of a wrong spatial transform)
 - Require scikit-image 0.26 or newer (`Transform.from_estimate`), numpy 2.4.2 or newer
   except on macOS (the wheels of numpy 2.3.2–2.4.1 bundle OpenBLAS 0.3.30, which
   deadlocks in linear algebra routines after a fork, e.g. `run_parallel` with the fork
