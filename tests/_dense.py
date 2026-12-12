@@ -32,7 +32,10 @@ def dense_w_tilde(
     distance_weight: float,
     distance_cdist: np.ndarray | None,
 ) -> np.ndarray:
-    """Normalized cell pair similarity matrix W~ = D^(-1/2) W D^(-1/2) (Eqs. 1-2)."""
+    """Normalized cell pair similarity matrix W~ = D^(-1/2) W D^(-1/2) (Eqs. 1-2).
+
+    Without cross-distances (topology only), W = A.
+    """
     total_weight = 2 * sum(weight for weight, _ in cell_pair_cdists) + distance_weight
     c = np.zeros(len(adj))
     for weight, cdist in cell_pair_cdists:
@@ -40,7 +43,9 @@ def dense_w_tilde(
     pairwise_cdist = c[:, None] + c[None, :]
     if distance_weight > 0:
         pairwise_cdist = pairwise_cdist + distance_weight * distance_cdist
-    w = adj * (1 - pairwise_cdist / total_weight)
+    w = adj
+    if total_weight > 0:
+        w = adj * (1 - pairwise_cdist / total_weight)
     deg = adj.sum(axis=1)
     deg_inv_sqrt = np.zeros_like(deg)
     deg_inv_sqrt[deg > 0] = deg[deg > 0] ** -0.5

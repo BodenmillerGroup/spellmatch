@@ -38,3 +38,29 @@ def make_intensities(
         index=index if index is not None else pd.Index(np.arange(1, n + 1)),
         columns=[f"m{i}" for i in range(n_markers)],
     )
+
+
+def make_point_pair(
+    n: int = 60,
+    seed: int = 0,
+    rotation_deg: float = 3.0,
+    translation: tuple[float, float] = (2.0, -1.0),
+    noise: float = 0.5,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Source and target points of the same cells, related by a rigid transform.
+
+    The target points are the source points under the transform, with noise.
+    """
+    source_points = make_points(n, seed=seed)
+    angle = np.deg2rad(rotation_deg)
+    rotation = np.array(
+        [[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]]
+    )
+    rng = np.random.default_rng(seed + 1)
+    target_points = source_points.copy()
+    target_points[:] = (
+        source_points.to_numpy() @ rotation.T
+        + np.asarray(translation)
+        + rng.normal(scale=noise, size=source_points.shape)
+    )
+    return source_points, target_points
