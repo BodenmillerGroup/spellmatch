@@ -179,7 +179,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sets and used incorrect covariance/scale updates; GMMReg/SVR used half of the
   gradient and an incorrect quaternion derivative (3D); GMMReg results were not
   reproducible; GMMReg failed if the target point set had fewer points than GMM
-  components; CPD on the GPU (CuPy) failed when transforming the cells
+  components; CPD on the GPU (CuPy) failed when transforming the cells; non-rigid CPD
+  hardly deformed the point sets, and the convergence of CPD depended on the unit of the
+  cell coordinates (CPD now operates on normalized point sets, like BCPD, GMMReg and SVR)
 - GUI features (`register interactive`, `--show`) now report that the optional `gui`
   dependencies are missing, instead of failing with a `ModuleNotFoundError`
 

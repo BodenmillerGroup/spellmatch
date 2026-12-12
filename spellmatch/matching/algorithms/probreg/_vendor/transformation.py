@@ -116,7 +116,8 @@ class NormalizedTransformation(Transformation):
 
     def _transform(self, points: np.ndarray) -> np.ndarray:
         normalized_points = (points - self.centroid) / self.scale
-        return (
-            self.transformation.transform(normalized_points) * self.scale
-            + self.centroid
+        # numpy or cupy array, depending on the transformation
+        transformed_points = self.transformation.transform(normalized_points)
+        return transformed_points * self.scale + self.transformation.xp.asarray(
+            self.centroid
         )

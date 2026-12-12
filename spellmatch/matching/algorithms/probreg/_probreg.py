@@ -165,12 +165,14 @@ class _CoherentPointDrift(_Probreg):
     def _register_points(
         self, source: np.ndarray, target: np.ndarray
     ) -> Transformation:
-        instance = self._get_instance(source)
+        # parameters are defined relative to the scale of the (normalized) point sets
+        centroid, scale = _get_normalization(source, target)
+        instance = self._get_instance((source - centroid) / scale)
         instance.set_callbacks([self._instance_callback])
         result = instance.registration(
-            target, w=self.w, maxiter=self.maxiter, tol=self.tol
+            (target - centroid) / scale, w=self.w, maxiter=self.maxiter, tol=self.tol
         )
-        return result.transformation
+        return NormalizedTransformation(result.transformation, centroid, scale)
 
     @abstractmethod
     def _get_instance(self, source: np.ndarray) -> cpd.CoherentPointDrift:
