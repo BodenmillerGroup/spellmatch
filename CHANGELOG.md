@@ -21,10 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dependencies (open3d, compiled extensions) are no longer required. Changed defaults:
   BCPD `lmd=50` and new parameter `beta=2` (Gaussian kernel), TPS-SVR `beta=10`, and
   GMMReg/SVR `opt_tol=1e-6` (on the normalized point sets, the optimizer otherwise stops
-  before GMMReg improves the transform). GMMReg anneals the scale `sigma` until it
-  reaches the new parameter `min_sigma=10` (in the unit of the cell coordinates), with
-  `maxiter=100` as upper bound (previously a single iteration, i.e. no annealing, which
-  only aligns the overall shape of the point sets)
+  before GMMReg improves the transform). GMMReg and SVR anneal the scale `sigma` until
+  it reaches the new parameter `min_sigma=10` (in the unit of the cell coordinates),
+  with `maxiter=100` as upper bound (previously a single iteration, i.e. no annealing,
+  which only aligns the overall shape of the point sets)
 - The `cuda` extra installs prebuilt CuPy for CUDA 12 including the CUDA toolkit
   libraries and headers (`cupy-cuda12x[ctk]`), instead of `cupy` (built from source,
   requiring a CUDA toolkit installation)
@@ -181,7 +181,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reproducible; GMMReg failed if the target point set had fewer points than GMM
   components; CPD on the GPU (CuPy) failed when transforming the cells; non-rigid CPD
   hardly deformed the point sets, and the convergence of CPD depended on the unit of the
-  cell coordinates (CPD now operates on normalized point sets, like BCPD, GMMReg and SVR)
+  cell coordinates (CPD now operates on normalized point sets, like BCPD, GMMReg and SVR);
+  SVR annealed the kernel scale of its one-class SVM independently of `sigma`
 - GUI features (`register interactive`, `--show`) now report that the optional `gui`
   dependencies are missing, instead of failing with a `ModuleNotFoundError`
 

@@ -10,6 +10,7 @@ the following changes:
   in the rigid L2 distance cost function)
 - Rigid CPD: corrected variance update without scale estimation
 - Rigid GMMReg/SVR: rotation parametrized by an angle in 2D
+- SVR: kernel scale of the one-class SVM annealed consistently with sigma
 - CuPy kernels (CPD): dimension-independent implementations
 - Combined BCPD: revised following Hirose (2021), see ``bcpd.py``
 - FilterReg, GMMTree, colored CPD and constrained non-rigid CPD are not included

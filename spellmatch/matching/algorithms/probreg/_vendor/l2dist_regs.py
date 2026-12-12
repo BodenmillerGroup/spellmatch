@@ -3,7 +3,8 @@
 #
 # Changes: exact Gauss transform, rigid cost function for 2D (rotation angle) in
 # addition to 3D (quaternion), corrected gradients (L2 distance: factor 1/2; quaternion
-# derivative of the rotation matrix), verified against finite differences.
+# derivative of the rotation matrix), verified against finite differences; SVR: kernel
+# scale of the one-class SVM annealed consistently with sigma.
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable
@@ -63,7 +64,7 @@ class OneClassSVM(Feature):
         sigma: float,
         gamma: float = 0.5,
         nu: float = 0.05,
-        delta: float = 10.0,
+        delta: float = 0.9,
     ) -> None:
         self._dim = dim
         self._sigma = sigma
@@ -80,7 +81,10 @@ class OneClassSVM(Feature):
         return self._clf.support_vectors_, self._clf.dual_coef_[0] * z
 
     def annealing(self) -> None:
-        self._gamma *= self._delta
+        # the kernel scale 1 / sqrt(2 gamma) follows sigma (probreg multiplied gamma by
+        # a fixed factor of 10, i.e. independently of sigma)
+        self._sigma *= self._delta
+        self._gamma /= self._delta**2
 
 
 def compute_l2_dist(
@@ -333,7 +337,7 @@ class RigidSVR(L2DistRegistration):
     ) -> None:
         super().__init__(
             source,
-            OneClassSVM(source.shape[1], sigma, gamma, nu),
+            OneClassSVM(source.shape[1], sigma, gamma, nu, delta),
             RigidCostFunction(source.shape[1]),
             sigma,
             delta,
@@ -360,7 +364,7 @@ class TPSSVR(L2DistRegistration):
     ) -> None:
         super().__init__(
             source,
-            OneClassSVM(source.shape[1], sigma, gamma, nu),
+            OneClassSVM(source.shape[1], sigma, gamma, nu, delta),
             TPSCostFunction(np.empty((0, source.shape[1])), alpha, beta),
             sigma,
             delta,

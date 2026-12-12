@@ -537,10 +537,11 @@ class RigidSVR(_L2DistReg):
         intensity_feature: str = "intensity_mean",
         intensity_transform: str | Callable[[np.ndarray], np.ndarray] | None = None,
         max_dist: float | None = None,
-        maxiter: int = 1,
+        maxiter: int = 100,
         tol: float = 1e-3,
         opt_maxiter: int = 50,
         opt_tol: float = 1e-6,
+        min_sigma: float | None = 10,
         sigma: float = 1,
         delta: float = 0.9,
         gamma: float = 0.5,
@@ -557,6 +558,7 @@ class RigidSVR(_L2DistReg):
             tol=tol,
             opt_maxiter=opt_maxiter,
             opt_tol=opt_tol,
+            min_sigma=min_sigma,
         )
         self.sigma = sigma
         self.delta = delta
@@ -584,10 +586,11 @@ class TPSSVR(_L2DistReg):
         intensity_feature: str = "intensity_mean",
         intensity_transform: str | Callable[[np.ndarray], np.ndarray] | None = None,
         max_dist: float | None = None,
-        maxiter: int = 1,
+        maxiter: int = 100,
         tol: float = 1e-3,
         opt_maxiter: int = 50,
         opt_tol: float = 1e-6,
+        min_sigma: float | None = 10,
         sigma: float = 1,
         delta: float = 0.9,
         gamma: float = 0.5,
@@ -606,6 +609,7 @@ class TPSSVR(_L2DistReg):
             tol=tol,
             opt_maxiter=opt_maxiter,
             opt_tol=opt_tol,
+            min_sigma=min_sigma,
         )
         self.sigma = sigma
         self.delta = delta

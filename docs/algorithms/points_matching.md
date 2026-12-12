@@ -57,17 +57,18 @@ Algorithm-specific parameters are described in the
 | Bayesian Coherent Point Drift (BCPD) | `combined_bcpd` | [Hirose, 2021](https://doi.org/10.1109/tpami.2020.2971687) | `w` (`0`), `maxiter` (`50`), `tol` (`0.001`), `lmd` (`50`), `beta` (`2`), `k` (`1e20`), `gamma` (`1`) |
 | Gaussian Mixture Models Registration (GMMReg), rigid | `rigid_gmmreg` | [Jian and Vemuri, 2005](https://doi.org/10.1109/iccv.2005.17) | `maxiter` (`100`), `tol` (`0.001`), `opt_maxiter` (`50`), `opt_tol` (`1e-6`), `min_sigma` (`10`), `sigma` (`1`), `delta` (`0.9`), `n_gmm_components` (`800`), `use_estimated_sigma` (`True`) |
 | GMMReg, thin plate spline (TPS) | `tps_gmmreg` | | as `rigid_gmmreg`, plus `alpha` (`1`), `beta` (`0.1`) |
-| Support Vector Registration (SVR), rigid | `rigid_svr` | [Campbell and Petersson, 2015](https://doi.org/10.1109/iccv.2015.488) | `maxiter` (`1`), `tol` (`0.001`), `opt_maxiter` (`50`), `opt_tol` (`1e-6`), `sigma` (`1`), `delta` (`0.9`), `gamma` (`0.5`), `nu` (`0.1`), `use_estimated_sigma` (`True`) |
+| Support Vector Registration (SVR), rigid | `rigid_svr` | [Campbell and Petersson, 2015](https://doi.org/10.1109/iccv.2015.488) | `maxiter` (`100`), `tol` (`0.001`), `opt_maxiter` (`50`), `opt_tol` (`1e-6`), `min_sigma` (`10`), `sigma` (`1`), `delta` (`0.9`), `gamma` (`0.5`), `nu` (`0.1`), `use_estimated_sigma` (`True`) |
 | SVR, thin plate spline (TPS) | `tps_svr` | | as `rigid_svr`, plus `alpha` (`1`), `beta` (`10`) |
 
-!!! note "GMMReg annealing"
-    GMMReg represents the point sets by Gaussian mixtures with a common scale `sigma`
-    (on the normalized point sets; by default estimated from the source point set),
-    which is multiplied by `delta` in each iteration. The number of iterations is
-    chosen such that `sigma` reaches `min_sigma` (in the unit of the cell coordinates,
-    e.g. µm; roughly the size of a cell), but is at most `maxiter`; with
+!!! note "GMMReg and SVR annealing"
+    GMMReg and SVR represent the point sets by Gaussian mixtures (GMMReg: fitted
+    Gaussian mixture models; SVR: support vectors of a one-class SVM) with a common
+    scale `sigma` (on the normalized point sets; by default estimated from the source
+    point set), which is multiplied by `delta` in each iteration. The number of
+    iterations is chosen such that `sigma` reaches `min_sigma` (in the unit of the cell
+    coordinates, e.g. µm; roughly the size of a cell), but is at most `maxiter`; with
     `min_sigma=None`, `maxiter` iterations are performed. With too few iterations,
-    GMMReg only aligns the overall shape of the point sets.
+    GMMReg and SVR only align the overall shape of the point sets.
 
 !!! note "GPU acceleration"
     If [CuPy](https://cupy.dev) is installed (`pip install "spellmatch[cuda]"`) and a
