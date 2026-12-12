@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Callable, MutableMapping
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -71,7 +71,7 @@ class IterativeClosestPoints(IterativePointsMatchingAlgorithm):
         target_bbox: Polygon | None = None,
         source_intensities: pd.DataFrame | None = None,
         target_intensities: pd.DataFrame | None = None,
-        prior_transform: ProjectiveTransform | None = None,
+        prior_transform: ProjectiveTransform | Literal["estimate"] | None = None,
         cache: MutableMapping[str, Any] | None = None,
     ) -> tuple[dict[str, Any], xr.DataArray]:
         self._last_dists_mean = None
