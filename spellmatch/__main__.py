@@ -688,10 +688,10 @@ def cli_register_features(
                     "c" in source_img.coords
                     and source_channel in source_img.coords["c"]
                 ):
-                    source_img = source_img.loc[source_channel]
+                    source_img = source_img.sel(c=source_channel)
                 else:
                     try:
-                        source_img = source_img[int(source_channel)]
+                        source_img = source_img.isel(c=int(source_channel))
                     except (ValueError, IndexError):
                         raise click.UsageError(
                             f"Source channel {source_channel} is not a channel name "
@@ -724,10 +724,10 @@ def cli_register_features(
                     "c" in target_img.coords
                     and target_channel in target_img.coords["c"]
                 ):
-                    target_img = target_img.loc[target_channel]
+                    target_img = target_img.sel(c=target_channel)
                 else:
                     try:
-                        target_img = target_img[int(target_channel)]
+                        target_img = target_img.isel(c=int(target_channel))
                     except (ValueError, IndexError):
                         raise click.UsageError(
                             f"Target channel {target_channel} is not a channel name "
@@ -1045,10 +1045,10 @@ def cli_register_intensities(
                     "c" in source_img.coords
                     and source_channel in source_img.coords["c"]
                 ):
-                    source_img = source_img.loc[source_channel]
+                    source_img = source_img.sel(c=source_channel)
                 else:
                     try:
-                        source_img = source_img[int(source_channel)]
+                        source_img = source_img.isel(c=int(source_channel))
                     except (ValueError, IndexError):
                         raise click.UsageError(
                             f"Source channel {source_channel} is not a channel name "
@@ -1081,10 +1081,10 @@ def cli_register_intensities(
                     "c" in target_img.coords
                     and target_channel in target_img.coords["c"]
                 ):
-                    target_img = target_img.loc[target_channel]
+                    target_img = target_img.sel(c=target_channel)
                 else:
                     try:
-                        target_img = target_img[int(target_channel)]
+                        target_img = target_img.isel(c=int(target_channel))
                     except (ValueError, IndexError):
                         raise click.UsageError(
                             f"Target channel {target_channel} is not a channel name "

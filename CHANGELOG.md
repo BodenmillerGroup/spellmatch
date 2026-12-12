@@ -154,6 +154,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Matching: single-channel images (without channel dimension) were transposed when
   computing cell intensities, which failed for non-square images and silently yielded
   wrong intensities for square images
+- `register features`/`register intensities`: `--source-channel`/`--target-channel`
+  selected the first image axis instead of the channel axis for 3D (z-stack) images
 - probreg algorithms: no crash when cupy is installed without a working CUDA runtime
 - `assign`: no crash for maximum assignment in reverse direction (`--max
   --direction=reverse`)
