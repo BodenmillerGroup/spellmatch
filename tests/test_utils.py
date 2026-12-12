@@ -176,13 +176,31 @@ def test_preprocess_image_single_channel():
     np.testing.assert_allclose(result.to_numpy(), expected)
 
 
-def test_preprocess_image_inplace():
+def test_preprocess_image_does_not_modify_the_image():
     img = _two_channel_img()
     original = img.copy()
-    result = preprocess_image(img, clipping_quantile=0.5)
-    xr.testing.assert_equal(img, original)
-    assert preprocess_image(img, clipping_quantile=0.5, inplace=True) is None
-    xr.testing.assert_equal(img, result)
+    preprocess_image(img, clipping_quantile=0.5, gaussian_filter_sigma=1.0)
+    xr.testing.assert_identical(img, original)
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16, np.int32])
+def test_preprocess_image_integer(dtype):
+    # filters of integer images were truncated to the integer data type
+    img = np.zeros((3, 3), dtype=dtype)
+    img[1, 1] = 3
+    result = preprocess_image(
+        xr.DataArray(img, dims=("y", "x")), gaussian_filter_sigma=1.0
+    )
+    assert result.dtype == np.float32
+    np.testing.assert_allclose(
+        result.to_numpy(), gaussian_filter(img.astype(np.float32), 1.0), rtol=1e-6
+    )
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_preprocess_image_keeps_floating_point_data_type(dtype):
+    img = _two_channel_img().astype(dtype)
+    assert preprocess_image(img, gaussian_filter_sigma=1.0).dtype == dtype
 
 
 # transforms and outlier filtering

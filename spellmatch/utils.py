@@ -82,10 +82,12 @@ def preprocess_image(
     median_filter_size: int | None = None,
     clipping_quantile: float | None = None,
     gaussian_filter_sigma: float | None = None,
-    inplace=False,
-) -> xr.DataArray | None:
-    if not inplace:
+) -> xr.DataArray:
+    # floating point, as the filters keep the data type of the image
+    if np.issubdtype(img.dtype, np.floating):
         img = img.copy()
+    else:
+        img = img.astype(np.float32)
     if median_filter_size is not None:
         size = [1 if dim == "c" else median_filter_size for dim in img.dims]
         img[:] = median_filter(img.to_numpy(), size=size)
@@ -98,9 +100,7 @@ def preprocess_image(
     if gaussian_filter_sigma is not None:
         sigma = [0 if dim == "c" else gaussian_filter_sigma for dim in img.dims]
         img[:] = gaussian_filter(img.to_numpy(), sigma)
-    if not inplace:
-        return img
-    return None
+    return img
 
 
 def compute_points(

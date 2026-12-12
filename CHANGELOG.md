@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to strings); hand-written configurations may need to be adapted
 - Make napari/Qt (`gui`) an optional dependency; install `spellmatch[all]` for the
   previous set of features
+- `spellmatch.utils.preprocess_image` returns a new image (integer images are converted
+  to `float32`); the `inplace` parameter is removed
 - The point set registration algorithms from probreg (CPD, BCPD, GMMReg, SVR) are now
   included as pure Python code (adapted from probreg 0.3.8); probreg and its
   dependencies (open3d, compiled extensions) are no longer required. Changed defaults:
@@ -156,6 +158,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wrong intensities for square images
 - `register features`/`register intensities`: `--source-channel`/`--target-channel`
   selected the first image axis instead of the channel axis for 3D (z-stack) images
+- Image preprocessing (median filter, clipping, Gaussian filter) truncated the results
+  for integer images (e.g. blurred low-count images became zero)
 - probreg algorithms: no crash when cupy is installed without a working CUDA runtime
 - `assign`: no crash for maximum assignment in reverse direction (`--max
   --direction=reverse`)

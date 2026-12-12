@@ -702,12 +702,11 @@ def cli_register_features(
                     "No channel specified "
                     f"for multi-channel source image {source_img_file.name}"
                 )
-        preprocess_image(
+        source_img = preprocess_image(
             source_img,
             median_filter_size=source_median_filter_size,
             clipping_quantile=source_clipping_quantile,
             gaussian_filter_sigma=source_gaussian_filter_sigma,
-            inplace=True,
         )
         target_img = io.read_image(
             target_img_file,
@@ -738,12 +737,11 @@ def cli_register_features(
                     "No channel specified "
                     f"for multi-channel target image {target_img_file.name}"
                 )
-        preprocess_image(
+        target_img = preprocess_image(
             target_img,
             median_filter_size=target_median_filter_size,
             clipping_quantile=target_clipping_quantile,
             gaussian_filter_sigma=target_gaussian_filter_sigma,
-            inplace=True,
         )
         transform = register_image_features(
             source_img,
@@ -1059,12 +1057,11 @@ def cli_register_intensities(
                     "No channel specified "
                     f"for multi-channel source image {source_img_file.name}"
                 )
-        preprocess_image(
+        source_img = preprocess_image(
             source_img,
             median_filter_size=source_median_filter_size,
             clipping_quantile=source_clipping_quantile,
             gaussian_filter_sigma=source_gaussian_filter_sigma,
-            inplace=True,
         )
         target_img = io.read_image(
             target_img_file,
@@ -1095,12 +1092,11 @@ def cli_register_intensities(
                     "No channel specified "
                     f"for multi-channel target image {target_img_file.name}"
                 )
-        preprocess_image(
+        target_img = preprocess_image(
             target_img,
             median_filter_size=target_median_filter_size,
             clipping_quantile=target_clipping_quantile,
             gaussian_filter_sigma=target_gaussian_filter_sigma,
-            inplace=True,
         )
         if initial_transform_file is not None:
             initial_transform = io.read_transform(initial_transform_file)
@@ -1419,12 +1415,11 @@ def cli_match(
                 scale=source_scale,
                 zscale=source_zscale,
             )
-            preprocess_image(
+            source_img = preprocess_image(
                 source_img,
                 median_filter_size=source_median_filter_size,
                 clipping_quantile=source_clipping_quantile,
                 gaussian_filter_sigma=source_gaussian_filter_sigma,
-                inplace=True,
             )
             logger.info(
                 f"Source image: {source_img_file.name} ({describe_image(source_img)})"
@@ -1439,12 +1434,11 @@ def cli_match(
                 scale=target_scale,
                 zscale=target_zscale,
             )
-            preprocess_image(
+            target_img = preprocess_image(
                 target_img,
                 median_filter_size=target_median_filter_size,
                 clipping_quantile=target_clipping_quantile,
                 gaussian_filter_sigma=target_gaussian_filter_sigma,
-                inplace=True,
             )
             logger.info(
                 f"Target image: {target_img_file.name} ({describe_image(target_img)})"
