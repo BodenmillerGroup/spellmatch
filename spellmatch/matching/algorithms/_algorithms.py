@@ -383,7 +383,11 @@ class _GraphMatchingMixin:
         target_intensities: pd.DataFrame | None = None,
         cache: MutableMapping[str, Any] | None = None,
     ) -> tuple[dict[str, Any], xr.DataArray]:
-        """Match graphs, given as sparse graphs or dense adjacency/distance arrays."""
+        """Match graphs, given as sparse graphs or dense adjacency/distance arrays.
+
+        The graphs are undirected, i.e. the adjacency and distance matrices are
+        symmetric.
+        """
         source_graph = source_adj
         if not isinstance(source_graph, SparseGraph):
             source_graph = SparseGraph.from_dataarrays(source_adj, source_dists)
