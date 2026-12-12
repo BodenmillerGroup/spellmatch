@@ -249,8 +249,7 @@ def show_image(
 def get_function_by_name(name: str) -> Any:
     parts = name.rsplit(sep=".", maxsplit=1)
     if len(parts) == 1:
-        module_name = "builtins"
-        function_name = parts
+        (function_name,) = parts
         module = builtins
     else:
         module_name, function_name = parts
