@@ -26,3 +26,15 @@ def make_graph(
     return SparseGraph.from_points(
         f"graph{seed}", make_points(n, seed=seed, extent=extent), adj_radius
     )
+
+
+def make_intensities(
+    n: int, n_markers: int, seed: int = 0, index: pd.Index | None = None
+) -> pd.DataFrame:
+    """Log-normally distributed mean cell intensities of markers m0..m(n_markers-1)."""
+    rng = np.random.default_rng(seed)
+    return pd.DataFrame(
+        rng.lognormal(size=(n, n_markers)),
+        index=index if index is not None else pd.Index(np.arange(1, n + 1)),
+        columns=[f"m{i}" for i in range(n_markers)],
+    )
