@@ -130,7 +130,7 @@ def compute_intensities(
     intensity_transform: Callable[[np.ndarray], np.ndarray] | None = None,
 ) -> pd.DataFrame:
     if regions is None:
-        intensity_image = np.moveaxis(img.to_numpy(), 1 if img.ndim == 4 else 0, -1)
+        intensity_image = img.transpose(..., "c", missing_dims="ignore").to_numpy()
         regions = regionprops(mask.to_numpy(), intensity_image=intensity_image)
     intensities_data = np.array([r[intensity_feature] for r in regions])
     if intensity_transform is not None:

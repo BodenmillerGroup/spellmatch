@@ -151,6 +151,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without outlier filtering (Python API)
 - Matching: intensity transform functions given by the name of a built-in function
   (e.g. `intensity_transform="abs"`) failed with a `TypeError`
+- Matching: single-channel images (without channel dimension) were transposed when
+  computing cell intensities, which failed for non-square images and silently yielded
+  wrong intensities for square images
 - probreg algorithms: no crash when cupy is installed without a working CUDA runtime
 - `assign`: no crash for maximum assignment in reverse direction (`--max
   --direction=reverse`)

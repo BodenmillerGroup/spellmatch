@@ -137,17 +137,17 @@ class _PointsMatchingMixin:
         logger.debug("Extracting points from masks")
         source_regions = regionprops(
             source_mask.to_numpy(),
-            intensity_image=np.moveaxis(
-                source_img.to_numpy(), 1 if source_img.ndim == 4 else 0, -1
-            )
+            intensity_image=source_img.transpose(
+                ..., "c", missing_dims="ignore"
+            ).to_numpy()
             if source_img is not None
             else None,
         )
         target_regions = regionprops(
             target_mask.to_numpy(),
-            intensity_image=np.moveaxis(
-                target_img.to_numpy(), 1 if target_img.ndim == 4 else 0, -1
-            )
+            intensity_image=target_img.transpose(
+                ..., "c", missing_dims="ignore"
+            ).to_numpy()
             if target_img is not None
             else None,
         )
