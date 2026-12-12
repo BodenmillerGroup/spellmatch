@@ -64,7 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Iterative algorithms: stop when the spatial transform enters a cycle, i.e. repeats a
   transform of an earlier iteration (e.g. alternating between two nearly identical
   transforms, as can happen with `max_spatial_cdist`); such runs are not converged and
-  report the number of transforms in the cycle (`cycle_length` in the info)
+  report the number of transforms in the cycle (`cycle_length` in the info); runs
+  whose transform no longer changes are converged, regardless of the tolerances
 - Iterative algorithms: `transform_tol` is now a tolerance for the largest displacement
   of a source cell between the transforms of consecutive iterations (in the unit of the
   cell coordinates), instead of the Frobenius norm of the change in the transform

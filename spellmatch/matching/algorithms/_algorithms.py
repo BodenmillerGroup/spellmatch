@@ -724,6 +724,11 @@ class IterativePointsMatchingAlgorithm(PointsMatchingAlgorithm):
             )
             if self.transform_tol is not None and transform_loss < self.transform_tol:
                 converged = True
+            # fixed point: all subsequent iterations are identical
+            if np.allclose(
+                updated_transform.params, current_transform.params, rtol=0, atol=1e-9
+            ):
+                converged = True
             logger.info(
                 f"Transform loss (max. cell displacement): {transform_loss:.9f}"
             )
