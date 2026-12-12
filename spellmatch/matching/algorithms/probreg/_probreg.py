@@ -372,6 +372,7 @@ class _L2DistReg(_Probreg):
         tol: float,
         opt_maxiter: int,
         opt_tol: float,
+        min_sigma: float | None = None,
     ) -> None:
         super().__init__(
             outlier_dist=outlier_dist,
@@ -384,6 +385,7 @@ class _L2DistReg(_Probreg):
         self.tol = tol
         self.opt_maxiter = opt_maxiter
         self.opt_tol = opt_tol
+        self.min_sigma = min_sigma
 
     def _register_points(
         self, source: np.ndarray, target: np.ndarray
@@ -395,12 +397,28 @@ class _L2DistReg(_Probreg):
         instance.set_callbacks([self._instance_callback])
         result_transformation = instance.registration(
             (target - centroid) / scale,
-            maxiter=self.maxiter,
+            maxiter=self._get_maxiter(instance, scale),
             tol=self.tol,
             opt_maxiter=self.opt_maxiter,
             opt_tol=self.opt_tol,
         )
         return NormalizedTransformation(result_transformation, centroid, scale)
+
+    def _get_maxiter(
+        self, instance: l2dist_regs.L2DistRegistration, scale: float
+    ) -> int:
+        """Number of iterations for annealing sigma to min_sigma (at most maxiter).
+
+        In each iteration, sigma (on the normalized point sets) is multiplied by
+        delta, starting from the initial (e.g. estimated) sigma; min_sigma is in the
+        unit of the point coordinates.
+        """
+        if self.min_sigma is None or not 0 < instance._delta < 1:
+            return self.maxiter
+        n_annealing_steps = np.log(self.min_sigma / scale / instance._sigma) / np.log(
+            instance._delta
+        )
+        return int(np.clip(np.ceil(n_annealing_steps) + 1, 1, self.maxiter))
 
     @abstractmethod
     def _get_instance(self, source: np.ndarray) -> l2dist_regs.L2DistRegistration:
@@ -419,10 +437,11 @@ class RigidGMMReg(_L2DistReg):
         intensity_feature: str = "intensity_mean",
         intensity_transform: str | Callable[[np.ndarray], np.ndarray] | None = None,
         max_dist: float | None = None,
-        maxiter: int = 1,
+        maxiter: int = 100,
         tol: float = 1e-3,
         opt_maxiter: int = 50,
         opt_tol: float = 1e-6,
+        min_sigma: float | None = 10,
         sigma: float = 1,
         delta: float = 0.9,
         n_gmm_components: int = 800,
@@ -438,6 +457,7 @@ class RigidGMMReg(_L2DistReg):
             tol=tol,
             opt_maxiter=opt_maxiter,
             opt_tol=opt_tol,
+            min_sigma=min_sigma,
         )
         self.sigma = sigma
         self.delta = delta
@@ -463,10 +483,11 @@ class TPSGMMReg(_L2DistReg):
         intensity_feature: str = "intensity_mean",
         intensity_transform: str | Callable[[np.ndarray], np.ndarray] | None = None,
         max_dist: float | None = None,
-        maxiter: int = 1,
+        maxiter: int = 100,
         tol: float = 1e-3,
         opt_maxiter: int = 50,
         opt_tol: float = 1e-6,
+        min_sigma: float | None = 10,
         sigma: float = 1,
         delta: float = 0.9,
         n_gmm_components: int = 800,
@@ -484,6 +505,7 @@ class TPSGMMReg(_L2DistReg):
             tol=tol,
             opt_maxiter=opt_maxiter,
             opt_tol=opt_tol,
+            min_sigma=min_sigma,
         )
         self.sigma = sigma
         self.delta = delta
