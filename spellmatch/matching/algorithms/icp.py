@@ -127,13 +127,18 @@ class IterativeClosestPoints(IterativePointsMatchingAlgorithm):
 
     def _check_convergence(
         self,
+        source_points: pd.DataFrame,
         last_scores: xr.DataArray | None,
         current_scores: xr.DataArray,
         current_transform: ProjectiveTransform | None,
         updated_transform: ProjectiveTransform | None,
     ) -> bool:
         converged = super()._check_convergence(
-            last_scores, current_scores, current_transform, updated_transform
+            source_points,
+            last_scores,
+            current_scores,
+            current_transform,
+            updated_transform,
         )
         dists_mean_change = float("inf")
         dists_std_change = float("inf")
