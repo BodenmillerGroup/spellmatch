@@ -163,6 +163,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Panels: numeric channel names were read as numbers, so that `--source-channel`/
   `--target-channel` selected the channel at that index instead of the channel with
   that name
+- Keyword arguments (e.g. `--algorithm-args`): numbers in scientific notation without a
+  decimal point (e.g. `1e-6`) and `None` were passed as strings
 - probreg algorithms: no crash when cupy is installed without a working CUDA runtime
 - `assign`: no crash for maximum assignment in reverse direction (`--max
   --direction=reverse`)

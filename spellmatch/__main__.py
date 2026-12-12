@@ -153,12 +153,27 @@ class KeywordArgumentsParamType(click.ParamType):
                     ctx=ctx,
                 )
             key_val_pairs.append((key_val_pair[0].strip(), key_val_pair[1].strip()))
-        yaml_doc = "\n".join(f"{key}: {value}" for key, value in key_val_pairs)
-        try:
-            kwargs = yaml.safe_load(yaml_doc)
-        except yaml.YAMLError as e:
-            self.fail(f"'{value}' cannot be parsed as YAML: {e}", param=param, ctx=ctx)
+        kwargs = {}
+        for key, val in key_val_pairs:
+            try:
+                kwargs[key] = self._parse_value(val)
+            except yaml.YAMLError as e:
+                self.fail(
+                    f"'{val}' cannot be parsed as YAML: {e}", param=param, ctx=ctx
+                )
         return kwargs
+
+    @staticmethod
+    def _parse_value(value: str) -> Any:
+        # numbers as in Python (YAML 1.1 parses e.g. 1e-6 as a string)
+        for parse_number in (int, float):
+            try:
+                return parse_number(value)
+            except ValueError:
+                pass
+        if value == "None":
+            return None
+        return yaml.safe_load(value)
 
 
 KEYWORD_ARGUMENTS = KeywordArgumentsParamType()
