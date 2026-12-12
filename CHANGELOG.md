@@ -160,6 +160,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   selected the first image axis instead of the channel axis for 3D (z-stack) images
 - Image preprocessing (median filter, clipping, Gaussian filter) truncated the results
   for integer images (e.g. blurred low-count images became zero)
+- Panels: numeric channel names were read as numbers, so that `--source-channel`/
+  `--target-channel` selected the channel at that index instead of the channel with
+  that name
 - probreg algorithms: no crash when cupy is installed without a working CUDA runtime
 - `assign`: no crash for maximum assignment in reverse direction (`--max
   --direction=reverse`)
