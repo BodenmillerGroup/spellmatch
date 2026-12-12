@@ -179,6 +179,18 @@ def test_min_post_assignment_score_quantile():
     assert _pairs(assignment) == {(1, 11), (3, 13)}
 
 
+@pytest.mark.parametrize("direction", ["forward", "reverse", "intersect"])
+def test_min_post_assignment_score_quantile_without_scores(direction):
+    # previously, the quantile of an empty array raised an IndexError
+    assignment = assign(
+        SCORES,
+        min_score=1000,
+        min_post_assignment_score_quantile=0.5,
+        assignment_direction=direction,
+    )
+    assert len(assignment) == 0
+
+
 # validation
 
 
