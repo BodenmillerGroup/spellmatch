@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -5,7 +7,7 @@ from _data import make_point_pair, make_points
 from shapely.geometry import box
 from skimage.transform import EuclideanTransform, SimilarityTransform
 
-from spellmatch.matching.algorithms.icp import IterativeClosestPoints
+from spellmatch.matching.algorithms.icp import IterativeClosestPoints, _relative_change
 
 
 def _match(icp, source_points, target_points, **kwargs):
@@ -148,6 +150,27 @@ def test_min_change_is_reset_between_runs():
     info1, _ = _match(icp, source_points, target_points)
     info2, _ = _match(icp, source_points, target_points)
     assert info1["iterations"] == info2["iterations"] == 2
+
+
+def test_min_change_with_constant_distances():
+    # all matched cells at the same distance (perfectly shifted): the relative change
+    # of the standard deviation (zero) divided by zero
+    x, y = np.meshgrid(np.arange(0.0, 100.0, 20.0), np.arange(0.0, 100.0, 20.0))
+    source_points = pd.DataFrame({"x": x.ravel(), "y": y.ravel()})
+    target_points = source_points + [3.0, 4.0]  # all distances are 5
+    icp = IterativeClosestPoints(filter_outliers=False, min_change=1e-3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        info, scores = _match(icp, source_points, target_points)
+    assert info["converged"]
+    np.testing.assert_array_equal(_assignment(scores), np.arange(25))
+
+
+def test_relative_change():
+    assert _relative_change(3.0, 2.0) == 0.5
+    assert _relative_change(1.0, 2.0) == 0.5
+    assert _relative_change(0.0, 0.0) == 0.0
+    assert _relative_change(1.0, 0.0) == float("inf")
 
 
 def test_transform_tol():
