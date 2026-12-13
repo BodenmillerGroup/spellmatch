@@ -695,6 +695,7 @@ def cli_register_features(
         raise click.UsageError(
             "Either specify individual files, or directories, but not both"
         )
+    n_failed = 0
     for i, (
         source_img_file,
         target_img_file,
@@ -790,6 +791,11 @@ def cli_register_features(
             logger.error(
                 f"Failed to register {source_img_file.name} and {target_img_file.name}"
             )
+            n_failed += 1
+    if n_failed > 0:
+        raise click.ClickException(
+            f"Failed to register {n_failed} of {len(source_img_files)} image pairs"
+        )
 
 
 @cli_register.command("intensities", help="Intensity-based image registration")

@@ -176,6 +176,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of pixels, so that the results depended on the pixel size
 - Directory mode: directories without matching files (e.g. `.tif` instead of `.tiff`
   files) are reported as an error instead of being silently skipped
+- `register features`: exit with an error if registration failed (for any image pair)
 - `match --reverse`: the score dimensions were labeled ` (target)`/` (source)` instead of
   ` (source)`/` (target)` for identically named source and target masks
 - Directory mode: transforms, scores and assignments created by spellmatch were paired
