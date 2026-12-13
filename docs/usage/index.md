@@ -114,4 +114,6 @@ Spellmatch produces the following output data:
 When operating on directories, output files are named
 `{type}_{source}_to_{target}.{suffix}`, where `{type}` is `transform`, `scores`, or
 `assignment`, `{source}` is the source image/cell mask name, and `{target}` is the
-target image/cell mask name (without file extensions).
+target image/cell mask name (without file extensions). When used as input (e.g. prior
+transforms, validation assignments), files named this way are matched to the
+source/target data by name; other files are matched in alphabetical order.

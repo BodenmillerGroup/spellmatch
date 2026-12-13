@@ -119,6 +119,18 @@ def glob_sorted(dir: Path, pattern: str, expect: int | None = None) -> list[Path
     return files
 
 
+def match_files(files: list[Path], names: list[str]) -> list[Path]:
+    """Files with the given names, if they exist, or else in alphabetical order.
+
+    Files created by spellmatch are named {type}_{source}_to_{target}, which does not
+    necessarily sort like the source/target files (e.g. img_1 and img_10).
+    """
+    files_by_name = {file.name: file for file in files}
+    if all(name in files_by_name for name in names):
+        return [files_by_name[name] for name in names]
+    return files
+
+
 class OrderedGroup(click.Group):
     def __init__(
         self,
@@ -1014,8 +1026,14 @@ def cli_register_intensities(
             target_img_path, "*.tiff", expect=len(source_img_files)
         )
         if initial_transform_path is not None:
-            initial_transform_files = glob_sorted(
-                initial_transform_path, "*.npy", expect=len(source_img_files)
+            initial_transform_files = match_files(
+                glob_sorted(
+                    initial_transform_path, "*.npy", expect=len(source_img_files)
+                ),
+                [
+                    f"transform_{source.stem}_to_{target.stem}.npy"
+                    for source, target in zip(source_img_files, target_img_files)
+                ],
             )
         else:
             initial_transform_files = [None] * len(source_img_files)
@@ -1375,8 +1393,14 @@ def cli_match(
         else:
             target_img_files = [None] * len(target_mask_files)
         if prior_transform_path is not None:
-            prior_transform_files = glob_sorted(
-                prior_transform_path, "*.npy", expect=len(source_mask_files)
+            prior_transform_files = match_files(
+                glob_sorted(
+                    prior_transform_path, "*.npy", expect=len(source_mask_files)
+                ),
+                [
+                    f"transform_{source.stem}_to_{target.stem}.npy"
+                    for source, target in zip(source_mask_files, target_mask_files)
+                ],
             )
         else:
             prior_transform_files = [None] * len(source_mask_files)
@@ -1680,8 +1704,9 @@ def cli_assign(
     ):
         scores_files = glob_sorted(scores_path, "*.nc")
         if reverse_scores_path is not None:
-            reverse_scores_files = glob_sorted(
-                reverse_scores_path, "*.nc", expect=len(scores_files)
+            reverse_scores_files = match_files(
+                glob_sorted(reverse_scores_path, "*.nc", expect=len(scores_files)),
+                [scores_file.name for scores_file in scores_files],
             )
         else:
             reverse_scores_files = [None] * len(scores_files)
@@ -1697,9 +1722,30 @@ def cli_assign(
             )
         else:
             target_mask_files = [None] * len(scores_files)
+        if source_mask_path is not None and target_mask_path is not None:
+            # mask pairs in the order of the scores files (see match_files)
+            mask_pairs = {
+                f"scores_{source.stem}_to_{target.stem}.nc": (source, target)
+                for source, target in zip(source_mask_files, target_mask_files)
+            }
+            if all(scores_file.name in mask_pairs for scores_file in scores_files):
+                source_mask_files = [
+                    mask_pairs[scores_file.name][0] for scores_file in scores_files
+                ]
+                target_mask_files = [
+                    mask_pairs[scores_file.name][1] for scores_file in scores_files
+                ]
         if validation_assignment_path is not None:
-            validation_assignment_files = glob_sorted(
-                validation_assignment_path, "*.csv", expect=len(scores_files)
+            validation_assignment_files = match_files(
+                glob_sorted(
+                    validation_assignment_path, "*.csv", expect=len(scores_files)
+                ),
+                [
+                    scores_file.with_suffix(".csv").name.replace(
+                        "scores_", "assignment_"
+                    )
+                    for scores_file in scores_files
+                ],
             )
         else:
             validation_assignment_files = [None] * len(scores_files)
