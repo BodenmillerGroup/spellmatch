@@ -112,6 +112,8 @@ def catch_exception(func=None, *, handle=SpellmatchException):
 
 def glob_sorted(dir: Path, pattern: str, expect: int | None = None) -> list[Path]:
     files = sorted(dir.glob(pattern))
+    if len(files) == 0:
+        raise click.UsageError(f"No {pattern} files found in directory {dir.name}")
     if expect is not None and len(files) != expect:
         raise click.UsageError(
             f"Expected {expect} files in directory {dir.name}, found {len(files)}"
