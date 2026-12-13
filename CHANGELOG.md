@@ -174,6 +174,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the closest transform of the registered type is used instead
 - `register features`: the RANSAC reprojection threshold was applied in physical units
   instead of pixels, so that the results depended on the pixel size
+- `match --reverse`: the score dimensions were labeled ` (target)`/` (source)` instead of
+  ` (source)`/` (target)` for identically named source and target masks
 - Directory mode: transforms, scores and assignments created by spellmatch were paired
   with the wrong source/target data if one file name is a prefix of another (e.g.
   `img_1` and `img_10`), as their names sort differently; such files are now matched by

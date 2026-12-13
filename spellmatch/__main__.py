@@ -1512,6 +1512,10 @@ def cli_match(
         )
         if reverse:
             scores = scores.transpose()
+            if source_mask.name == target_mask.name:
+                # the " (source)"/" (target)" suffixes refer to the swapped masks
+                source_dim, target_dim = scores.dims
+                scores = scores.rename({source_dim: target_dim, target_dim: source_dim})
         io.write_scores(scores_file, scores)
         logger.info(f"Info: {info}")
         logger.info(f"Scores: {scores_file.name} ({describe_scores(scores)})")
