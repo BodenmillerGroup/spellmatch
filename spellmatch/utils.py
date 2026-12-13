@@ -82,10 +82,12 @@ def preprocess_image(
     median_filter_size: int | None = None,
     clipping_quantile: float | None = None,
     gaussian_filter_sigma: float | None = None,
-    inplace=False,
-) -> xr.DataArray | None:
-    if not inplace:
+) -> xr.DataArray:
+    # floating point, as the filters keep the data type of the image
+    if np.issubdtype(img.dtype, np.floating):
         img = img.copy()
+    else:
+        img = img.astype(np.float32)
     if median_filter_size is not None:
         size = [1 if dim == "c" else median_filter_size for dim in img.dims]
         img[:] = median_filter(img.to_numpy(), size=size)
@@ -98,9 +100,7 @@ def preprocess_image(
     if gaussian_filter_sigma is not None:
         sigma = [0 if dim == "c" else gaussian_filter_sigma for dim in img.dims]
         img[:] = gaussian_filter(img.to_numpy(), sigma)
-    if not inplace:
-        return img
-    return None
+    return img
 
 
 def compute_points(
@@ -130,7 +130,7 @@ def compute_intensities(
     intensity_transform: Callable[[np.ndarray], np.ndarray] | None = None,
 ) -> pd.DataFrame:
     if regions is None:
-        intensity_image = np.moveaxis(img.to_numpy(), 1 if img.ndim == 4 else 0, -1)
+        intensity_image = img.transpose(..., "c", missing_dims="ignore").to_numpy()
         regions = regionprops(mask.to_numpy(), intensity_image=intensity_image)
     intensities_data = np.array([r[intensity_feature] for r in regions])
     if intensity_transform is not None:
@@ -249,8 +249,7 @@ def show_image(
 def get_function_by_name(name: str) -> Any:
     parts = name.rsplit(sep=".", maxsplit=1)
     if len(parts) == 1:
-        module_name = "builtins"
-        function_name = parts
+        (function_name,) = parts
         module = builtins
     else:
         module_name, function_name = parts

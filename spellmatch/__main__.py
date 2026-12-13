@@ -112,10 +112,24 @@ def catch_exception(func=None, *, handle=SpellmatchException):
 
 def glob_sorted(dir: Path, pattern: str, expect: int | None = None) -> list[Path]:
     files = sorted(dir.glob(pattern))
+    if len(files) == 0:
+        raise click.UsageError(f"No {pattern} files found in directory {dir.name}")
     if expect is not None and len(files) != expect:
         raise click.UsageError(
             f"Expected {expect} files in directory {dir.name}, found {len(files)}"
         )
+    return files
+
+
+def match_files(files: list[Path], names: list[str]) -> list[Path]:
+    """Files with the given names, if they exist, or else in alphabetical order.
+
+    Files created by spellmatch are named {type}_{source}_to_{target}, which does not
+    necessarily sort like the source/target files (e.g. img_1 and img_10).
+    """
+    files_by_name = {file.name: file for file in files}
+    if all(name in files_by_name for name in names):
+        return [files_by_name[name] for name in names]
     return files
 
 
@@ -153,12 +167,27 @@ class KeywordArgumentsParamType(click.ParamType):
                     ctx=ctx,
                 )
             key_val_pairs.append((key_val_pair[0].strip(), key_val_pair[1].strip()))
-        yaml_doc = "\n".join(f"{key}: {value}" for key, value in key_val_pairs)
-        try:
-            kwargs = yaml.safe_load(yaml_doc)
-        except yaml.YAMLError as e:
-            self.fail(f"'{value}' cannot be parsed as YAML: {e}", param=param, ctx=ctx)
+        kwargs = {}
+        for key, val in key_val_pairs:
+            try:
+                kwargs[key] = self._parse_value(val)
+            except yaml.YAMLError as e:
+                self.fail(
+                    f"'{val}' cannot be parsed as YAML: {e}", param=param, ctx=ctx
+                )
         return kwargs
+
+    @staticmethod
+    def _parse_value(value: str) -> Any:
+        # numbers as in Python (YAML 1.1 parses e.g. 1e-6 as a string)
+        for parse_number in (int, float):
+            try:
+                return parse_number(value)
+            except ValueError:
+                pass
+        if value == "None":
+            return None
+        return yaml.safe_load(value)
 
 
 KEYWORD_ARGUMENTS = KeywordArgumentsParamType()
@@ -666,6 +695,7 @@ def cli_register_features(
         raise click.UsageError(
             "Either specify individual files, or directories, but not both"
         )
+    n_failed = 0
     for i, (
         source_img_file,
         target_img_file,
@@ -688,10 +718,10 @@ def cli_register_features(
                     "c" in source_img.coords
                     and source_channel in source_img.coords["c"]
                 ):
-                    source_img = source_img.loc[source_channel]
+                    source_img = source_img.sel(c=source_channel)
                 else:
                     try:
-                        source_img = source_img[int(source_channel)]
+                        source_img = source_img.isel(c=int(source_channel))
                     except (ValueError, IndexError):
                         raise click.UsageError(
                             f"Source channel {source_channel} is not a channel name "
@@ -702,12 +732,11 @@ def cli_register_features(
                     "No channel specified "
                     f"for multi-channel source image {source_img_file.name}"
                 )
-        preprocess_image(
+        source_img = preprocess_image(
             source_img,
             median_filter_size=source_median_filter_size,
             clipping_quantile=source_clipping_quantile,
             gaussian_filter_sigma=source_gaussian_filter_sigma,
-            inplace=True,
         )
         target_img = io.read_image(
             target_img_file,
@@ -724,10 +753,10 @@ def cli_register_features(
                     "c" in target_img.coords
                     and target_channel in target_img.coords["c"]
                 ):
-                    target_img = target_img.loc[target_channel]
+                    target_img = target_img.sel(c=target_channel)
                 else:
                     try:
-                        target_img = target_img[int(target_channel)]
+                        target_img = target_img.isel(c=int(target_channel))
                     except (ValueError, IndexError):
                         raise click.UsageError(
                             f"Target channel {target_channel} is not a channel name "
@@ -738,12 +767,11 @@ def cli_register_features(
                     "No channel specified "
                     f"for multi-channel target image {target_img_file.name}"
                 )
-        preprocess_image(
+        target_img = preprocess_image(
             target_img,
             median_filter_size=target_median_filter_size,
             clipping_quantile=target_clipping_quantile,
             gaussian_filter_sigma=target_gaussian_filter_sigma,
-            inplace=True,
         )
         transform = register_image_features(
             source_img,
@@ -763,6 +791,11 @@ def cli_register_features(
             logger.error(
                 f"Failed to register {source_img_file.name} and {target_img_file.name}"
             )
+            n_failed += 1
+    if n_failed > 0:
+        raise click.ClickException(
+            f"Failed to register {n_failed} of {len(source_img_files)} image pairs"
+        )
 
 
 @cli_register.command("intensities", help="Intensity-based image registration")
@@ -1001,8 +1034,14 @@ def cli_register_intensities(
             target_img_path, "*.tiff", expect=len(source_img_files)
         )
         if initial_transform_path is not None:
-            initial_transform_files = glob_sorted(
-                initial_transform_path, "*.npy", expect=len(source_img_files)
+            initial_transform_files = match_files(
+                glob_sorted(
+                    initial_transform_path, "*.npy", expect=len(source_img_files)
+                ),
+                [
+                    f"transform_{source.stem}_to_{target.stem}.npy"
+                    for source, target in zip(source_img_files, target_img_files)
+                ],
             )
         else:
             initial_transform_files = [None] * len(source_img_files)
@@ -1045,10 +1084,10 @@ def cli_register_intensities(
                     "c" in source_img.coords
                     and source_channel in source_img.coords["c"]
                 ):
-                    source_img = source_img.loc[source_channel]
+                    source_img = source_img.sel(c=source_channel)
                 else:
                     try:
-                        source_img = source_img[int(source_channel)]
+                        source_img = source_img.isel(c=int(source_channel))
                     except (ValueError, IndexError):
                         raise click.UsageError(
                             f"Source channel {source_channel} is not a channel name "
@@ -1059,12 +1098,11 @@ def cli_register_intensities(
                     "No channel specified "
                     f"for multi-channel source image {source_img_file.name}"
                 )
-        preprocess_image(
+        source_img = preprocess_image(
             source_img,
             median_filter_size=source_median_filter_size,
             clipping_quantile=source_clipping_quantile,
             gaussian_filter_sigma=source_gaussian_filter_sigma,
-            inplace=True,
         )
         target_img = io.read_image(
             target_img_file,
@@ -1081,10 +1119,10 @@ def cli_register_intensities(
                     "c" in target_img.coords
                     and target_channel in target_img.coords["c"]
                 ):
-                    target_img = target_img.loc[target_channel]
+                    target_img = target_img.sel(c=target_channel)
                 else:
                     try:
-                        target_img = target_img[int(target_channel)]
+                        target_img = target_img.isel(c=int(target_channel))
                     except (ValueError, IndexError):
                         raise click.UsageError(
                             f"Target channel {target_channel} is not a channel name "
@@ -1095,12 +1133,11 @@ def cli_register_intensities(
                     "No channel specified "
                     f"for multi-channel target image {target_img_file.name}"
                 )
-        preprocess_image(
+        target_img = preprocess_image(
             target_img,
             median_filter_size=target_median_filter_size,
             clipping_quantile=target_clipping_quantile,
             gaussian_filter_sigma=target_gaussian_filter_sigma,
-            inplace=True,
         )
         if initial_transform_file is not None:
             initial_transform = io.read_transform(initial_transform_file)
@@ -1364,8 +1401,14 @@ def cli_match(
         else:
             target_img_files = [None] * len(target_mask_files)
         if prior_transform_path is not None:
-            prior_transform_files = glob_sorted(
-                prior_transform_path, "*.npy", expect=len(source_mask_files)
+            prior_transform_files = match_files(
+                glob_sorted(
+                    prior_transform_path, "*.npy", expect=len(source_mask_files)
+                ),
+                [
+                    f"transform_{source.stem}_to_{target.stem}.npy"
+                    for source, target in zip(source_mask_files, target_mask_files)
+                ],
             )
         else:
             prior_transform_files = [None] * len(source_mask_files)
@@ -1419,12 +1462,11 @@ def cli_match(
                 scale=source_scale,
                 zscale=source_zscale,
             )
-            preprocess_image(
+            source_img = preprocess_image(
                 source_img,
                 median_filter_size=source_median_filter_size,
                 clipping_quantile=source_clipping_quantile,
                 gaussian_filter_sigma=source_gaussian_filter_sigma,
-                inplace=True,
             )
             logger.info(
                 f"Source image: {source_img_file.name} ({describe_image(source_img)})"
@@ -1439,12 +1481,11 @@ def cli_match(
                 scale=target_scale,
                 zscale=target_zscale,
             )
-            preprocess_image(
+            target_img = preprocess_image(
                 target_img,
                 median_filter_size=target_median_filter_size,
                 clipping_quantile=target_clipping_quantile,
                 gaussian_filter_sigma=target_gaussian_filter_sigma,
-                inplace=True,
             )
             logger.info(
                 f"Target image: {target_img_file.name} ({describe_image(target_img)})"
@@ -1479,6 +1520,10 @@ def cli_match(
         )
         if reverse:
             scores = scores.transpose()
+            if source_mask.name == target_mask.name:
+                # the " (source)"/" (target)" suffixes refer to the swapped masks
+                source_dim, target_dim = scores.dims
+                scores = scores.rename({source_dim: target_dim, target_dim: source_dim})
         io.write_scores(scores_file, scores)
         logger.info(f"Info: {info}")
         logger.info(f"Scores: {scores_file.name} ({describe_scores(scores)})")
@@ -1671,8 +1716,9 @@ def cli_assign(
     ):
         scores_files = glob_sorted(scores_path, "*.nc")
         if reverse_scores_path is not None:
-            reverse_scores_files = glob_sorted(
-                reverse_scores_path, "*.nc", expect=len(scores_files)
+            reverse_scores_files = match_files(
+                glob_sorted(reverse_scores_path, "*.nc", expect=len(scores_files)),
+                [scores_file.name for scores_file in scores_files],
             )
         else:
             reverse_scores_files = [None] * len(scores_files)
@@ -1688,9 +1734,30 @@ def cli_assign(
             )
         else:
             target_mask_files = [None] * len(scores_files)
+        if source_mask_path is not None and target_mask_path is not None:
+            # mask pairs in the order of the scores files (see match_files)
+            mask_pairs = {
+                f"scores_{source.stem}_to_{target.stem}.nc": (source, target)
+                for source, target in zip(source_mask_files, target_mask_files)
+            }
+            if all(scores_file.name in mask_pairs for scores_file in scores_files):
+                source_mask_files = [
+                    mask_pairs[scores_file.name][0] for scores_file in scores_files
+                ]
+                target_mask_files = [
+                    mask_pairs[scores_file.name][1] for scores_file in scores_files
+                ]
         if validation_assignment_path is not None:
-            validation_assignment_files = glob_sorted(
-                validation_assignment_path, "*.csv", expect=len(scores_files)
+            validation_assignment_files = match_files(
+                glob_sorted(
+                    validation_assignment_path, "*.csv", expect=len(scores_files)
+                ),
+                [
+                    scores_file.with_suffix(".csv").name.replace(
+                        "scores_", "assignment_"
+                    )
+                    for scores_file in scores_files
+                ],
             )
         else:
             validation_assignment_files = [None] * len(scores_files)

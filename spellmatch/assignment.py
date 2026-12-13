@@ -137,13 +137,13 @@ def assign(
         if rev_scores is not None:
             rev_scores[rev_scores < min_post_assignment_score] = 0
     if min_post_assignment_score_quantile is not None:
-        if fwd_scores is not None:
+        if fwd_scores is not None and np.any(fwd_scores > 0):
             min_fwd_score = np.quantile(
                 fwd_scores[fwd_scores > 0], min_post_assignment_score_quantile
             )
             fwd_scores[fwd_scores < min_fwd_score] = 0
             del min_fwd_score
-        if rev_scores is not None:
+        if rev_scores is not None and np.any(rev_scores > 0):
             min_rev_score = np.quantile(
                 rev_scores[rev_scores > 0], min_post_assignment_score_quantile
             )

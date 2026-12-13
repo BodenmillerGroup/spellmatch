@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to strings); hand-written configurations may need to be adapted
 - Make napari/Qt (`gui`) an optional dependency; install `spellmatch[all]` for the
   previous set of features
+- `spellmatch.utils.preprocess_image` returns a new image (integer images are converted
+  to `float32`); the `inplace` parameter is removed
 - The point set registration algorithms from probreg (CPD, BCPD, GMMReg, SVR) are now
   included as pure Python code (adapted from probreg 0.3.8); probreg and its
   dependencies (open3d, compiled extensions) are no longer required. Changed defaults:
@@ -149,6 +151,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   suffixed with ` (source)`/` (target)` in this case
 - Matching: intensities are now aligned to points by cell label instead of row position
   without outlier filtering (Python API)
+- Matching: intensity transform functions given by the name of a built-in function
+  (e.g. `intensity_transform="abs"`) failed with a `TypeError`
+- Matching: single-channel images (without channel dimension) were transposed when
+  computing cell intensities, which failed for non-square images and silently yielded
+  wrong intensities for square images
+- `register features`/`register intensities`: `--source-channel`/`--target-channel`
+  selected the first image axis instead of the channel axis for 3D (z-stack) images
+- Image preprocessing (median filter, clipping, Gaussian filter) truncated the results
+  for integer images (e.g. blurred low-count images became zero)
+- Panels: numeric channel names were read as numbers, so that `--source-channel`/
+  `--target-channel` selected the channel at that index instead of the channel with
+  that name
+- Keyword arguments (e.g. `--algorithm-args`): numbers in scientific notation without a
+  decimal point (e.g. `1e-6`) and `None` were passed as strings
+- `assign`: no crash for `--min-post-scoreQ` if no scores remain after the other
+  thresholds
+- `register intensities`: no crash for `--transform-type affine` (the default of
+  `register_image_intensities` in the Python API)
+- `register intensities`: no crash for initial transforms that are not of the registered
+  transform type (e.g. homographies from `register features` for rigid registration);
+  the closest transform of the registered type is used instead
+- `register features`: the RANSAC reprojection threshold was applied in physical units
+  instead of pixels, so that the results depended on the pixel size
+- Directory mode: directories without matching files (e.g. `.tif` instead of `.tiff`
+  files) are reported as an error instead of being silently skipped
+- `register features`: exit with an error if registration failed (for any image pair)
+- ICP: no division by zero in `min_change` if the distances between matched cells did
+  not vary (e.g. for perfectly aligned cells)
+- Transforms written to files without `.npy` suffix were saved with an additional `.npy`
+  suffix (e.g. `transform.txt.npy`)
+- `match --reverse`: the score dimensions were labeled ` (target)`/` (source)` instead of
+  ` (source)`/` (target)` for identically named source and target masks
+- Directory mode: transforms, scores and assignments created by spellmatch were paired
+  with the wrong source/target data if one file name is a prefix of another (e.g.
+  `img_1` and `img_10`), as their names sort differently; such files are now matched by
+  name (`--prior-transforms`, `--initial-transforms`, `--reverse-scores`,
+  `--source-masks`/`--target-masks`, `--validate`)
 - probreg algorithms: no crash when cupy is installed without a working CUDA runtime
 - `assign`: no crash for maximum assignment in reverse direction (`--max
   --direction=reverse`)

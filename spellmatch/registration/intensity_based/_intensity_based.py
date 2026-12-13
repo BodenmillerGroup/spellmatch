@@ -3,7 +3,12 @@ import logging
 import numpy as np
 import SimpleITK as sitk
 import xarray as xr
-from skimage.transform import ProjectiveTransform
+from skimage.transform import (
+    AffineTransform,
+    EuclideanTransform,
+    ProjectiveTransform,
+    SimilarityTransform,
+)
 
 from ..._spellmatch import missing_gui_dependency
 from ...utils import show_image
@@ -65,10 +70,29 @@ def register_image_intensities(
         )
     fixed_img.SetOrigin(fixed_origin)
 
-    sitk_transform = sitk_transform_type()
+    # unlike the 2D transform types, AffineTransform requires the dimensionality
+    if sitk_transform_type is sitk.AffineTransform:
+        sitk_transform = sitk.AffineTransform(2)
+    else:
+        sitk_transform = sitk_transform_type()
     if initial_transform is not None:
-        sitk_transform.SetTranslation(initial_transform.params[:2, 2])
-        sitk_transform.SetMatrix(initial_transform.params[:2, :2].ravel())
+        # closest transform of the registered type (e.g. a rigid transform for a
+        # homography from feature-based registration), fitted on the source image
+        initial_transform_type = {
+            sitk.Euler2DTransform: EuclideanTransform,
+            sitk.Similarity2DTransform: SimilarityTransform,
+            sitk.AffineTransform: AffineTransform,
+        }[sitk_transform_type]
+        width, height = moving_img.GetSize()
+        x, y = np.meshgrid(np.linspace(0, width - 1, 3), np.linspace(0, height - 1, 3))
+        points = np.column_stack((x.ravel(), y.ravel())) * np.asarray(
+            moving_img.GetSpacing()
+        ) + np.asarray(moving_img.GetOrigin())
+        fitted_initial_transform = initial_transform_type.from_estimate(
+            points, initial_transform(points)
+        )
+        sitk_transform.SetTranslation(fitted_initial_transform.params[:2, 2])
+        sitk_transform.SetMatrix(fitted_initial_transform.params[:2, :2].ravel())
         sitk_transform = sitk_transform_type(sitk_transform.GetInverse())
 
     method = sitk.ImageRegistrationMethod()

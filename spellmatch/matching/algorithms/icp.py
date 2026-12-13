@@ -143,12 +143,11 @@ class IterativeClosestPoints(IterativePointsMatchingAlgorithm):
         dists_mean_change = float("inf")
         dists_std_change = float("inf")
         if self._last_dists_mean is not None and self._last_dists_std is not None:
-            dists_mean_change = np.abs(
-                (self._current_dists_mean - self._last_dists_mean)
-                / self._last_dists_mean
+            dists_mean_change = _relative_change(
+                self._current_dists_mean, self._last_dists_mean
             )
-            dists_std_change = np.abs(
-                (self._current_dists_std - self._last_dists_std) / self._last_dists_std
+            dists_std_change = _relative_change(
+                self._current_dists_std, self._last_dists_std
             )
         logger.info(
             f"Distance change: mean={dists_mean_change:.9f}, SD={dists_std_change:.9f}"
@@ -162,3 +161,9 @@ class IterativeClosestPoints(IterativePointsMatchingAlgorithm):
         self._last_dists_mean = self._current_dists_mean
         self._last_dists_std = self._current_dists_std
         return converged
+
+
+def _relative_change(current: float, last: float) -> float:
+    if last == 0:
+        return 0.0 if current == 0 else float("inf")
+    return float(np.abs((current - last) / last))

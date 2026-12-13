@@ -14,7 +14,7 @@ def read_panel(
     panel_file: str | PathLike, panel_name_col: str = "name"
 ) -> pd.DataFrame:
     panel_file = Path(panel_file)
-    panel = pd.read_csv(panel_file)
+    panel = pd.read_csv(panel_file, dtype={panel_name_col: str})
     if panel_name_col not in panel:
         raise SpellmatchIOException(
             f"Column '{panel_name_col}' is missing in panel {panel_file.name}"
@@ -117,7 +117,8 @@ def write_transform(
     transform_file: str | PathLike, transform: ProjectiveTransform
 ) -> None:
     transform_file = Path(transform_file)
-    np.save(transform_file, transform.params, allow_pickle=False)
+    with transform_file.open("wb") as f:
+        np.save(f, transform.params, allow_pickle=False)
 
 
 def read_scores(scores_file: str | PathLike) -> xr.DataArray:
