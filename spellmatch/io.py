@@ -117,7 +117,8 @@ def write_transform(
     transform_file: str | PathLike, transform: ProjectiveTransform
 ) -> None:
     transform_file = Path(transform_file)
-    np.save(transform_file, transform.params, allow_pickle=False)
+    with transform_file.open("wb") as f:
+        np.save(f, transform.params, allow_pickle=False)
 
 
 def read_scores(scores_file: str | PathLike) -> xr.DataArray:
