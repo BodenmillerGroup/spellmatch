@@ -70,6 +70,22 @@ def test_register_image_features(dx, dy):
     )
 
 
+@pytest.mark.parametrize("scale", [0.05, 1.0, 20.0])
+def test_register_image_features_is_independent_of_the_pixel_size(scale):
+    # the RANSAC reprojection threshold was applied in physical units
+    source_img, target_img = _images(12, 7, sigma=3.0)
+    for img in (source_img, target_img):
+        img.attrs["scale"] = (scale, scale)
+    cv2.setRNGSeed(0)
+    transform = register_image_features(source_img, target_img, cv2.ORB_create())
+    points = scale * POINTS
+    np.testing.assert_allclose(
+        (transform(points) - points) / scale,
+        np.tile([12.0, 7.0], (len(POINTS), 1)),
+        atol=1.0,
+    )
+
+
 def test_register_image_features_without_features(caplog):
     img = xr.DataArray(np.zeros((100, 160)), dims=("y", "x"))
     img[0, 0] = 1  # not constant (intensity normalization)

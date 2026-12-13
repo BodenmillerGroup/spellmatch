@@ -96,12 +96,10 @@ def register_image_features(
     for i, match in enumerate(matches):
         src[i] = source_kps[match.queryIdx].pt
         dst[i] = target_kps[match.trainIdx].pt
-    # keypoint coordinates are (x, y) pixel coordinates; convert them to physical
-    # coordinates relative to the image center, as for cell centroids
+    # keypoint coordinates are (x, y) pixel coordinates; center them, as for cell
+    # centroids (the RANSAC reprojection threshold is in pixels)
     src += -0.5 * np.array([source_img.shape[::-1]]) + 0.5
     dst += -0.5 * np.array([target_img.shape[::-1]]) + 0.5
-    src *= np.array([[source_scale[-1], source_scale[-2]]])
-    dst *= np.array([[target_scale[-1], target_scale[-2]]])
     h, _ = cv2.findHomography(src, dst, method=cv2.RANSAC, **ransac_kwargs)
     if show:
         matches_img = cv2.drawMatches(
@@ -112,4 +110,8 @@ def register_image_features(
     if h is None:
         logger.warning("Failed to register images: no homography found (RANSAC)")
         return None
+    # transform in physical units
+    source_scale_mat = np.diag([source_scale[-1], source_scale[-2], 1.0])
+    target_scale_mat = np.diag([target_scale[-1], target_scale[-2], 1.0])
+    h = target_scale_mat @ h @ np.linalg.inv(source_scale_mat)
     return ProjectiveTransform(matrix=h)
