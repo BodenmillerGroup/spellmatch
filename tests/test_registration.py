@@ -153,6 +153,39 @@ def test_register_image_intensities_with_initial_transform():
     )
 
 
+@pytest.mark.parametrize(
+    "initial_transform_type", ["homography", "similarity", "rigid"]
+)
+@pytest.mark.parametrize(
+    "sitk_transform_type",
+    [sitk.Euler2DTransform, sitk.Similarity2DTransform, sitk.AffineTransform],
+)
+def test_register_image_intensities_with_initial_transform_of_other_type(
+    initial_transform_type, sitk_transform_type
+):
+    # initial transforms that are not exactly of the registered type (e.g. nearly
+    # rigid homographies from feature-based registration) could not be set
+    source_img, target_img = _images(30, 20)
+    expected = _expected_translation(30, 20)
+    tx, ty = expected + [1.0, -1.0]
+    initial_transform = {
+        "homography": ProjectiveTransform(
+            np.array([[1.0, -1e-7, tx], [1e-7, 1.0 + 2e-7, ty], [1e-7, 0.0, 1.0]])
+        ),
+        "similarity": SimilarityTransform(scale=1.02, translation=(tx, ty)),
+        "rigid": EuclideanTransform(translation=(tx, ty)),
+    }[initial_transform_type]
+    transform = _register_image_intensities(
+        source_img,
+        target_img,
+        initial_transform=initial_transform,
+        sitk_transform_type=sitk_transform_type,
+    )
+    np.testing.assert_allclose(
+        transform(POINTS) - POINTS, np.tile(expected, (len(POINTS), 1)), atol=0.1
+    )
+
+
 def test_register_image_intensities_is_reproducible():
     # random metric sampling with a fixed seed (differences in the order of 1e-14
     # are due to multi-threaded metric evaluation)

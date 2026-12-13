@@ -169,6 +169,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thresholds
 - `register intensities`: no crash for `--transform-type affine` (the default of
   `register_image_intensities` in the Python API)
+- `register intensities`: no crash for initial transforms that are not of the registered
+  transform type (e.g. homographies from `register features` for rigid registration);
+  the closest transform of the registered type is used instead
 - probreg algorithms: no crash when cupy is installed without a working CUDA runtime
 - `assign`: no crash for maximum assignment in reverse direction (`--max
   --direction=reverse`)
