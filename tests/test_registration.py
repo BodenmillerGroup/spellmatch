@@ -106,13 +106,9 @@ def _register_image_intensities(source_img, target_img, sampling_seed=None, **kw
     optimizer = RegularStepGradientDescentSITKOptimizer(
         lr=1.0, min_step=1e-6, num_iter=500, scales="from_physical_shift"
     )
+    kwargs = {"sitk_transform_type": sitk.Euler2DTransform, **kwargs}
     return register_image_intensities(
-        source_img,
-        target_img,
-        metric,
-        optimizer,
-        sitk_transform_type=sitk.Euler2DTransform,
-        **kwargs,
+        source_img, target_img, metric, optimizer, **kwargs
     )
 
 
@@ -123,6 +119,23 @@ def test_register_image_intensities(dx, dy):
     np.testing.assert_allclose(
         transform(POINTS) - POINTS,
         np.tile(_expected_translation(dx, dy), (len(POINTS), 1)),
+        atol=0.1,
+    )
+
+
+@pytest.mark.parametrize(
+    "sitk_transform_type",
+    [sitk.Euler2DTransform, sitk.Similarity2DTransform, sitk.AffineTransform],
+)
+def test_register_image_intensities_transform_types(sitk_transform_type):
+    # AffineTransform could not be constructed (default transform type)
+    source_img, target_img = _images(3, 2)
+    transform = _register_image_intensities(
+        source_img, target_img, sitk_transform_type=sitk_transform_type
+    )
+    np.testing.assert_allclose(
+        transform(POINTS) - POINTS,
+        np.tile(_expected_translation(3, 2), (len(POINTS), 1)),
         atol=0.1,
     )
 

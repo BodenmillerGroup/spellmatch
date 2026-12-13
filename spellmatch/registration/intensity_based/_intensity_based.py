@@ -65,7 +65,11 @@ def register_image_intensities(
         )
     fixed_img.SetOrigin(fixed_origin)
 
-    sitk_transform = sitk_transform_type()
+    # unlike the 2D transform types, AffineTransform requires the dimensionality
+    if sitk_transform_type is sitk.AffineTransform:
+        sitk_transform = sitk.AffineTransform(2)
+    else:
+        sitk_transform = sitk_transform_type()
     if initial_transform is not None:
         sitk_transform.SetTranslation(initial_transform.params[:2, 2])
         sitk_transform.SetMatrix(initial_transform.params[:2, :2].ravel())
